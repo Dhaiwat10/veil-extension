@@ -1,5 +1,5 @@
 /*
- * No Spoilers Ahead: shared variables and the reveal button, loaded on every supported site
+ * Veil: shared variables and the reveal button, loaded on every supported site
  * before the site's own stylesheet.
  *
  *   html[data-nsa-off]          extension inactive (toggled off, no key, context gone): nothing applies

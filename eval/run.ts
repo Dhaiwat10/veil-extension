@@ -164,7 +164,7 @@ function report(results: Result[], file: string): void {
   const short = (s: string, n = 72) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
   const via = serverUrl ? `via server ${serverUrl}` : 'direct to Jev';
-  console.log(`\nNo Spoilers Ahead eval · ${file} · preset ${preset.id}@${preset.version} · ${via} · ${ok.length}/${results.length} classified\n`);
+  console.log(`\nVeil eval · ${file} · preset ${preset.id}@${preset.version} · ${via} · ${ok.length}/${results.length} classified\n`);
 
   // Hide decision per sensitivity. Positive = labelled spoiler.
   console.log('sensitivity  threshold  recall   precision  hidden  misses  false alarms');

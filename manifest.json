@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "No Spoilers Ahead",
+  "name": "Veil – Mute topics & spoilers on X and YouTube",
   "version": "0.1.0",
-  "description": "Blurs GTA 6 spoilers on X and YouTube before you see them, classified in realtime by TypeSafe Jev.",
+  "description": "Blurs posts about topics you mute, or spoilers for any game or show, on X and YouTube before you see them.",
   "minimum_chrome_version": "120",
   "icons": {
     "16": "icons/icon-16.png",
@@ -11,7 +11,7 @@
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "No Spoilers Ahead",
+    "default_title": "Veil",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon-16.png",

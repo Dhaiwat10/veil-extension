@@ -1,4 +1,4 @@
-# No Spoilers Ahead classification server. See ../README.md, "Server".
+# Veil classification server. See ../README.md, "Server".
 name = "no-spoilers-ahead"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"

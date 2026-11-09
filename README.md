@@ -1,6 +1,6 @@
-# No Spoilers Ahead
+# Veil
 
-A Chrome extension (Manifest V3) that blurs GTA 6 spoilers (and any topic you mute) on X and YouTube before you see them. Every tweet, video listing and comment near your viewport is classified in realtime by [TypeSafe](https://typesafe.ai)'s Jev model; spoilers stay blurred, everything else fades in.
+A Chrome extension (Manifest V3) that blurs spoilers and any topic you mute on X and YouTube before you see them. Every tweet, video listing and comment near your viewport is classified in realtime by [TypeSafe](https://typesafe.ai)'s Jev model; spoilers stay blurred, everything else fades in.
 
 It works out of the box: without a key, posts are classified by our small server ([`server/`](server/)) under a free daily limit. With your own TypeSafe key, the extension calls Jev directly with no limit.
 
@@ -62,12 +62,12 @@ npm run build        # bundles into dist/
 ```
 
 1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick `dist/`.
-2. Open x.com or youtube.com. Without a key, posts go through the server at `NSA_SERVER_URL` (default `http://localhost:8787`, i.e. `npm run dev` in `server/`; see [Server](#server)).
+2. Open x.com or youtube.com. Without a key, posts go through the server at `NSA_SERVER_URL` (default: the live server, `https://no-spoilers-ahead.dhaiwatpandya-684.workers.dev`; set `NSA_SERVER_URL=http://localhost:8787` to use `npm run dev` in `server/`, see [Server](#server)).
 3. Optional: open the extension's settings (gear in the popup) and paste your own TypeSafe API key. The dot next to the field turns green once a real test call succeeds, red if the key is rejected. With a key, the extension calls Jev directly and the server is not used.
 
 | build variable    | default                       | does |
 | ----------------- | ----------------------------- | ---- |
-| `NSA_SERVER_URL`  | `http://localhost:8787`       | the classification server; its origin is added to `dist/manifest.json` host permissions |
+| `NSA_SERVER_URL`  | the live server (`https://no-spoilers-ahead.dhaiwatpandya-684.workers.dev`) | the classification server; its origin is added to `dist/manifest.json` host permissions |
 | `NSA_UPGRADE_URL` | `https://nospoilersahead.com` | the popup's "Get the full version" page. **TODO:** placeholder until the landing page / checkout exists; the server's `UPGRADE_URL` overrides it at runtime |
 
 ```sh

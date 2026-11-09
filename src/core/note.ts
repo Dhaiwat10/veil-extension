@@ -4,7 +4,7 @@
 // It lives in a closed shadow root on a fixed host with inline !important positioning, so the
 // site's CSS cannot reach in and ours cannot leak out.
 
-const TEXT = 'Daily free limit reached. New posts stay blurred. Open No Spoilers Ahead for options.';
+const TEXT = 'Daily free limit reached. New posts stay blurred. Open Veil for options.';
 const VISIBLE_MS = 6000;
 
 const CSS = `

@@ -2,7 +2,7 @@
   "name": "no-spoilers-ahead-server",
   "version": "0.1.0",
   "private": true,
-  "description": "Cloudflare Worker that classifies posts for No Spoilers Ahead with a shared Jev key, under free daily limits.",
+  "description": "Cloudflare Worker that classifies posts for Veil with a shared Jev key, under free daily limits.",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",

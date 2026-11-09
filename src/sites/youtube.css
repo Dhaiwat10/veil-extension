@@ -1,5 +1,5 @@
 /*
- * No Spoilers Ahead: YouTube styles. Shared variables and the reveal button live in core/eye.css.
+ * Veil: YouTube styles. Shared variables and the reveal button live in core/eye.css.
  * Host and region selectors mirror src/adapters/youtube.ts; keep the two in step.
  *
  * Hide first: these rules apply from document_start, before any script runs, to every listing and

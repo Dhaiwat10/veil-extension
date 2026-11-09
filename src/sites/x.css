@@ -1,5 +1,5 @@
 /*
- * No Spoilers Ahead: X feed styles. Shared variables and the reveal button live in core/eye.css.
+ * Veil: X feed styles. Shared variables and the reveal button live in core/eye.css.
  *
  * Hide first: these rules apply from document_start, before any script runs, to every tweet
  * that has not been cleared yet. The script only ever sets data attributes on the tweet

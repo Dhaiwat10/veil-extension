@@ -13,8 +13,8 @@ export function privacyHtml(contact: string): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy policy · No Spoilers Ahead</title>
-<meta name="description" content="How No Spoilers Ahead handles your data.">
+<title>Privacy policy · Veil</title>
+<meta name="description" content="How Veil handles your data.">
 <style>
   :root { --bg:#fff; --text:#111214; --text-2:#5e6168; --border:rgb(0 0 0 / .08); --accent:#5e6ad2; color-scheme: light dark; }
   @media (prefers-color-scheme: dark) { :root { --bg:#08090a; --text:#f7f8f8; --text-2:#8a8f98; --border:rgb(255 255 255 / .08); --accent:#7c83fd; } }
@@ -43,7 +43,7 @@ export function privacyHtml(contact: string): string {
 <header>
   <div class="brand">
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#111214"/><path d="M4.5 12c2-3.7 4.6-5.5 7.5-5.5s5.5 1.8 7.5 5.5c-2 3.7-4.6 5.5-7.5 5.5S6.5 15.7 4.5 12Z" stroke="#f7f8f8" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="#7c83fd"/></svg>
-    No Spoilers Ahead
+    Veil
   </div>
   <h1>Privacy policy</h1>
   <p class="meta">Effective ${PRIVACY_EFFECTIVE}</p>
@@ -58,7 +58,7 @@ export function privacyHtml(contact: string): string {
 </div>
 
 <h2>What the extension does</h2>
-<p>No Spoilers Ahead is a Chrome extension that blurs posts on X (x.com, twitter.com) and YouTube (www.youtube.com) that are about topics you choose to mute, such as "AI" or "Dune spoilers". It runs only on those sites. To decide whether a post matches a muted topic, it has the post classified by TypeSafe's Jev model.</p>
+<p>Veil is a Chrome extension that blurs posts on X (x.com, twitter.com) and YouTube (www.youtube.com) that are about topics you choose to mute, such as "AI" or "Dune spoilers". It runs only on those sites. To decide whether a post matches a muted topic, it has the post classified by TypeSafe's Jev model.</p>
 
 <h2>What is sent, and to whom</h2>
 <p>For each post that comes near your screen on a supported site, the extension sends:</p>
@@ -114,7 +114,7 @@ export function privacyHtml(contact: string): string {
 <h2>Contact</h2>
 <p>Questions about this policy or your data: ${contactLine}.</p>
 
-<footer>No Spoilers Ahead · Effective ${PRIVACY_EFFECTIVE}</footer>
+<footer>Veil · Effective ${PRIVACY_EFFECTIVE}</footer>
 </main>
 </body>
 </html>`;
