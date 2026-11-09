@@ -479,3 +479,17 @@ describe('GET /privacy', () => {
     expect(html).toContain('Limited Use');
   });
 });
+
+describe('GET /goodbye', () => {
+  it('serves the uninstall page with a feedback link to the contact address', async () => {
+    const { deps } = setup();
+    const res = await handle(new Request('https://nsa.test/goodbye'), deps);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toContain('text/html');
+    expect(res.headers.get('Cache-Control')).toBe('public, max-age=3600');
+    const html = await res.text();
+    expect(html).toContain('Veil was removed.');
+    expect(html).toContain('mailto:privacy@example.test');
+    expect(html).toContain('Send feedback');
+  });
+});

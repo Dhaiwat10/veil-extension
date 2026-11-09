@@ -11,6 +11,7 @@ import { JevError, JEV_ENDPOINT, callJevWithRetry } from '../../src/jev';
 import { presetForLabel } from '../../src/presets';
 import type { ClassifierInput, JevImageAsset, JevRequest, JevResponse, Preset, Quota, ServerClassifyResponse, ServerError } from '../../src/types';
 import { nextUtcMidnight, utcDay, type Counter } from './counter';
+import { goodbyeHtml } from './goodbye';
 import { privacyHtml } from './privacy';
 import { MAX_BODY_BYTES, ValidationError, validate } from './validate';
 
@@ -22,7 +23,7 @@ export interface Config {
   pricePerMTok: number;
   maxTopics: number;
   upgradeUrl: string;
-  /** Shown on the privacy policy page. */
+  /** Shown on the privacy policy and goodbye pages. */
   contactEmail: string;
 }
 
@@ -183,6 +184,11 @@ async function route(request: Request, deps: Deps, entry: LogEntry): Promise<Res
   if (request.method === 'GET' && url.pathname === '/health') return json(request, { ok: true });
   if (request.method === 'GET' && (url.pathname === '/privacy' || url.pathname === '/privacy/')) {
     return new Response(privacyHtml(deps.config.contactEmail), {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+    });
+  }
+  if (request.method === 'GET' && (url.pathname === '/goodbye' || url.pathname === '/goodbye/')) {
+    return new Response(goodbyeHtml(deps.config.contactEmail), {
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
     });
   }

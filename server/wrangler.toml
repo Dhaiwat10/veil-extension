@@ -16,7 +16,7 @@ PRICE_PER_MTOK = "0.042"
 MAX_TOPICS = "6"
 # TODO: the real landing page / checkout. Returned with daily_limit so it can change without a store review.
 UPGRADE_URL = "https://nospoilersahead.com"
-# Contact address shown on the privacy policy page (GET /privacy). Required by the Chrome Web Store.
+# Contact address shown on the privacy policy (GET /privacy) and goodbye (GET /goodbye) pages. Required by the Chrome Web Store.
 CONTACT_EMAIL = "dhaiwatpandya@gmail.com"
 # JEV_ENDPOINT = "https://api.typesafe.ai/v1/systemone"   # override for tests or a proxy
 
