@@ -51,6 +51,7 @@ function setup(overrides: Partial<Config> = {}, extra: Partial<Deps> = {}) {
       pricePerMTok: 0.042,
       maxTopics: 6,
       upgradeUrl: 'https://example.test/upgrade',
+      contactEmail: 'privacy@example.test',
       ...overrides,
     },
     counters: {
@@ -459,5 +460,22 @@ describe('counter and config helpers', () => {
       maxTopics: 6,
       jevEndpoint: ENDPOINT,
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Privacy policy
+// ---------------------------------------------------------------------------
+
+describe('GET /privacy', () => {
+  it('serves the policy as HTML with the configured contact address', async () => {
+    const { deps } = setup();
+    const res = await handle(new Request('https://nsa.test/privacy'), deps);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Content-Type')).toContain('text/html');
+    const html = await res.text();
+    expect(html).toContain('<h1>Privacy policy</h1>');
+    expect(html).toContain('mailto:privacy@example.test');
+    expect(html).toContain('Limited Use');
   });
 });

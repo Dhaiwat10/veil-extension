@@ -11,6 +11,7 @@ import { JevError, JEV_ENDPOINT, callJevWithRetry } from '../../src/jev';
 import { presetForLabel } from '../../src/presets';
 import type { ClassifierInput, JevImageAsset, JevRequest, JevResponse, Preset, Quota, ServerClassifyResponse, ServerError } from '../../src/types';
 import { nextUtcMidnight, utcDay, type Counter } from './counter';
+import { privacyHtml } from './privacy';
 import { MAX_BODY_BYTES, ValidationError, validate } from './validate';
 
 export interface Config {
@@ -21,6 +22,8 @@ export interface Config {
   pricePerMTok: number;
   maxTopics: number;
   upgradeUrl: string;
+  /** Shown on the privacy policy page. */
+  contactEmail: string;
 }
 
 export interface Deps {
@@ -53,6 +56,7 @@ export interface Env {
   PRICE_PER_MTOK?: string;
   MAX_TOPICS?: string;
   UPGRADE_URL?: string;
+  CONTACT_EMAIL?: string;
 }
 
 export function configFromEnv(env: Env): Config {
@@ -64,6 +68,7 @@ export function configFromEnv(env: Env): Config {
     pricePerMTok: num(env.PRICE_PER_MTOK, 0.042),
     maxTopics: Math.max(1, Math.floor(num(env.MAX_TOPICS, 6))),
     upgradeUrl: env.UPGRADE_URL?.trim() ?? '',
+    contactEmail: env.CONTACT_EMAIL?.trim() ?? '',
   };
 }
 
@@ -176,6 +181,11 @@ async function route(request: Request, deps: Deps, entry: LogEntry): Promise<Res
     });
   }
   if (request.method === 'GET' && url.pathname === '/health') return json(request, { ok: true });
+  if (request.method === 'GET' && (url.pathname === '/privacy' || url.pathname === '/privacy/')) {
+    return new Response(privacyHtml(deps.config.contactEmail), {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+    });
+  }
   if (url.pathname !== '/v1/classify') return json(request, { error: 'not_found' }, 404);
   if (request.method !== 'POST') return json(request, { error: 'bad_request', detail: 'use POST' }, 405);
 
