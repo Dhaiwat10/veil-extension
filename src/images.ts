@@ -1,5 +1,5 @@
 // Optional image path (Jev image input is experimental and untested against the live API).
-// Fetches up to two tweet images in the service worker, fits them into Jev's accepted size
+// Fetches up to two post images (X photos, YouTube thumbnails) in the service worker, fits them into Jev's accepted size
 // range, and returns them as base64 assets. Every failure degrades to "no image" rather than
 // failing the tweet; the caller falls back to text-only if the image request itself fails.
 
@@ -11,7 +11,9 @@ const MAX_SIDE = 1568;
 const FETCH_TIMEOUT_MS = 2500;
 const MAX_BYTES = 4 * 1024 * 1024;
 
-/** Only X's media CDN, over https. Anything else is ignored. */
+const YT_THUMB_RE = /^\/vi(?:_webp)?\/([\w-]{11})\//;
+
+/** Only X's and YouTube's image CDNs, over https. Anything else is ignored. */
 export function normalizeImageUrl(raw: string): string | null {
   let url: URL;
   try {
@@ -19,7 +21,13 @@ export function normalizeImageUrl(raw: string): string | null {
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:' || url.hostname !== 'pbs.twimg.com') return null;
+  if (url.protocol !== 'https:') return null;
+  if (url.hostname === 'i.ytimg.com') {
+    // Any thumbnail variant becomes hqdefault.jpg: 480×360 JPEG, exists for every video.
+    const id = YT_THUMB_RE.exec(url.pathname)?.[1];
+    return id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+  }
+  if (url.hostname !== 'pbs.twimg.com') return null;
   // `name=small` is ~680 px on the long side, inside Jev's range and cheap to transfer.
   url.searchParams.set('format', 'jpg');
   url.searchParams.set('name', 'small');

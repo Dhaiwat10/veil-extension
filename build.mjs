@@ -15,6 +15,7 @@ const STATIC = [
   ['options.html', 'options.html'],
   ['src/core/eye.css', 'eye.css'],
   ['src/sites/x.css', 'x.css'],
+  ['src/sites/youtube.css', 'youtube.css'],
   ['src/ui.css', 'ui.css'],
   ['icons', 'icons'],
 ];
@@ -28,6 +29,7 @@ const options = {
   entryPoints: {
     background: 'src/background.ts',
     x: 'src/sites/x.ts',
+    youtube: 'src/sites/youtube.ts',
     popup: 'src/popup.ts',
     options: 'src/options.ts',
   },

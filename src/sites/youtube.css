@@ -1,0 +1,89 @@
+/*
+ * No Spoilers Ahead: YouTube styles. Shared variables and the reveal button live in core/eye.css.
+ * Host and region selectors mirror src/adapters/youtube.ts; keep the two in step.
+ *
+ * Hide first: these rules apply from document_start, before any script runs, to every listing
+ * that has not been cleared yet. Thumbnail containers are blurred, not images, so a lazy image
+ * that loads later is already covered.
+ *
+ *   hosts    ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model
+ *   photo    ytd-thumbnail, yt-thumbnail-view-model
+ *   text     the listing's <h3> title, the search description snippet
+ */
+
+/* Hosts are the positioning context for the reveal button. */
+html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model) {
+  position: relative;
+
+  & > .nsa-eye {
+    /* Above thumbnail overlays (duration, progress), below YouTube's menus and masthead. */
+    z-index: 3;
+  }
+}
+
+html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model) {
+  /* Blur strength per region and state: light while pending, heavier once confirmed. */
+  & :is(h3, .metadata-snippet-container, #description-text) {
+    --nsa-blur: var(--nsa-text-pending);
+  }
+  & :is(ytd-thumbnail, yt-thumbnail-view-model) {
+    --nsa-blur: var(--nsa-media-pending);
+  }
+  &:is([data-nsa="spoiler"], [data-nsa="error"]) :is(h3, .metadata-snippet-container, #description-text) {
+    --nsa-blur: var(--nsa-text-hidden);
+  }
+  &:is([data-nsa="spoiler"], [data-nsa="error"], [data-nsa="media"]) :is(ytd-thumbnail, yt-thumbnail-view-model) {
+    --nsa-blur: var(--nsa-media-hidden);
+  }
+
+  /* Fade toward visible states only: a recycled listing that goes back to pending re-blurs instantly. */
+  &:is([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]) :is(h3, .metadata-snippet-container, #description-text, ytd-thumbnail, yt-thumbnail-view-model) {
+    transition: filter var(--nsa-fade) ease-out;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Blurred regions
+ * ------------------------------------------------------------------------- */
+
+html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model):not([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]) :is(
+  h3,
+  .metadata-snippet-container,
+  #description-text:not(.metadata-snippet-container #description-text),
+  ytd-thumbnail,
+  yt-thumbnail-view-model
+),
+html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model)[data-nsa="media"][data-nsa-blur~="photo"] :is(ytd-thumbnail, yt-thumbnail-view-model) {
+  filter: blur(var(--nsa-blur, var(--nsa-media-pending)));
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: pointer;
+
+  /* Clicks land on the region itself, so the script can turn them into a reveal. */
+  & * {
+    pointer-events: none !important;
+  }
+}
+
+/* Keep thumbnail blur inside YouTube's rounded box instead of smearing over the grid. */
+html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model):not([data-nsa="clear"], [data-nsa="revealed"]) :is(ytd-thumbnail, yt-thumbnail-view-model) {
+  clip-path: inset(0 round 12px);
+}
+html:not([data-nsa-off]) ytd-compact-video-renderer:not([data-nsa="clear"], [data-nsa="revealed"]) ytd-thumbnail {
+  clip-path: inset(0 round 8px);
+}
+
+/*
+ * Hover previews: the script swallows hover events over blurred listings so YouTube never starts
+ * one. Backstop for a preview player YouTube mounts outside the listing anyway: while the pointer
+ * is on a blurred listing, the shared preview layer is blurred too.
+ */
+html[data-nsa-hover]:not([data-nsa-off]) :is(ytd-video-preview, #video-preview, #inline-preview-player) {
+  filter: blur(var(--nsa-media-hidden));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model):is([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]) :is(h3, .metadata-snippet-container, #description-text, ytd-thumbnail, yt-thumbnail-view-model) {
+    transition: none;
+  }
+}

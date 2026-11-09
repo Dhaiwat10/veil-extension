@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "No Spoilers Ahead",
   "version": "0.1.0",
-  "description": "Blurs GTA 6 spoilers on X before you read them, classified in realtime by TypeSafe Jev.",
+  "description": "Blurs GTA 6 spoilers on X and YouTube before you see them, classified in realtime by TypeSafe Jev.",
   "minimum_chrome_version": "120",
   "icons": {
     "16": "icons/icon-16.png",
@@ -31,8 +31,14 @@
       "js": ["x.js"],
       "css": ["eye.css", "x.css"],
       "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["youtube.js"],
+      "css": ["eye.css", "youtube.css"],
+      "run_at": "document_start"
     }
   ],
   "permissions": ["storage"],
-  "host_permissions": ["https://api.typesafe.ai/*", "https://pbs.twimg.com/*"]
+  "host_permissions": ["https://api.typesafe.ai/*", "https://pbs.twimg.com/*", "https://i.ytimg.com/*"]
 }

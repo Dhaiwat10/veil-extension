@@ -2,7 +2,7 @@
   "name": "no-spoilers-ahead",
   "version": "0.1.0",
   "private": true,
-  "description": "Chrome extension that blurs GTA 6 spoilers on X before you read them, classified in realtime by TypeSafe Jev.",
+  "description": "Chrome extension that blurs GTA 6 spoilers on X and YouTube before you see them, classified in realtime by TypeSafe Jev.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
