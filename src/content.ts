@@ -139,7 +139,7 @@ async function classify(article: HTMLElement): Promise<void> {
   const tweet = extractTweet(article);
   if (inflight.has(tweet.id) || verdicts.has(tweet.id)) return;
   inflight.add(tweet.id);
-  const res = await send({ type: 'classify', tweet });
+  const res = await send({ type: 'classify', item: tweet });
   inflight.delete(tweet.id);
   if (dead) return;
 

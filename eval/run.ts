@@ -1,8 +1,11 @@
-// Eval harness: runs every labelled tweet through the same classifier the extension uses and
+// Eval harness: runs every labelled post through the same classifier the extension uses and
 // reports recall / precision of the hide decision per sensitivity, the mistakes, and latency.
 //
-//   npm run eval                  # all lines, 4 in parallel
+//   npm run eval                                   # eval/tweets.jsonl, 4 in parallel
+//   npm run eval -- --file eval/youtube.jsonl      # YouTube video listings
 //   npm run eval -- --concurrency 2
+//
+// A line with `title` is a YouTube video listing ({ title, channel?, text? }); otherwise a tweet ({ text }).
 
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -10,11 +13,13 @@ import path from 'node:path';
 import { buildRequest, isHidden, parseResponse } from '../src/classifier';
 import { JevError, callJevWithRetry } from '../src/jev';
 import { gta6 as preset } from '../src/presets/gta6';
-import { SENSITIVITIES, type Scores, type Sensitivity } from '../src/types';
+import { SENSITIVITIES, type ClassifierInput, type Scores, type Sensitivity } from '../src/types';
 
 type Label = 'spoiler' | 'on_topic_safe' | 'unrelated';
 interface Line {
-  text: string;
+  text?: string;
+  title?: string;
+  channel?: string;
   label: Label;
   note?: string;
 }
@@ -43,17 +48,24 @@ function loadEnv(file: string): void {
 }
 
 function loadLines(file: string): Line[] {
+  const name = path.relative(root, file);
   return readFileSync(file, 'utf8')
     .split(/\r?\n/)
     .map((l, i) => [l.trim(), i + 1] as const)
     .filter(([l]) => l && !l.startsWith('//'))
     .map(([l, n]) => {
       const parsed = JSON.parse(l) as Line;
-      if (typeof parsed.text !== 'string' || !['spoiler', 'on_topic_safe', 'unrelated'].includes(parsed.label)) {
-        throw new Error(`eval/tweets.jsonl line ${n}: needs "text" and a valid "label"`);
+      const hasContent = typeof parsed.title === 'string' || typeof parsed.text === 'string';
+      if (!hasContent || !['spoiler', 'on_topic_safe', 'unrelated'].includes(parsed.label)) {
+        throw new Error(`${name} line ${n}: needs "text" or "title", and a valid "label"`);
       }
       return parsed;
     });
+}
+
+function stringArg(name: string, fallback: string): string {
+  const i = process.argv.indexOf(`--${name}`);
+  return (i >= 0 ? process.argv[i + 1] : undefined) ?? fallback;
 }
 
 function arg(name: string, fallback: number): number {
@@ -66,8 +78,19 @@ function arg(name: string, fallback: number): number {
 // Run
 // ---------------------------------------------------------------------------
 
+function inputFor(line: Line): ClassifierInput {
+  const base = { quoted: '', cardTitle: '', imageAlts: [] };
+  if (line.title !== undefined) {
+    return { ...base, kind: 'video', author: line.channel ?? '', title: line.title, text: line.text ?? '' };
+  }
+  return { ...base, kind: 'tweet', author: '@eval', title: '', text: line.text ?? '' };
+}
+
+/** What the report prints for a line. */
+const display = (line: Line) => (line.title !== undefined ? `▶ ${line.title}` : (line.text ?? ''));
+
 async function classifyLine(line: Line, apiKey: string): Promise<Result> {
-  const body = buildRequest(preset, { author: '@eval', text: line.text, quoted: '', cardTitle: '', imageAlts: [] });
+  const body = buildRequest(preset, inputFor(line));
   try {
     const { response, latencyMs } = await callJevWithRetry(body, { apiKey });
     return { line, scores: parseResponse(response, preset, false), latencyMs };
@@ -106,12 +129,12 @@ function percentile(sorted: number[], p: number): number {
   return sorted[idx]!;
 }
 
-function report(results: Result[]): void {
+function report(results: Result[], file: string): void {
   const ok = results.filter((r): r is Result & { scores: Scores; latencyMs: number } => !!r.scores);
   const failed = results.filter((r) => r.error);
   const short = (s: string, n = 72) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-  console.log(`\nNo Spoilers Ahead eval · preset ${preset.id}@${preset.version} · ${ok.length}/${results.length} classified\n`);
+  console.log(`\nNo Spoilers Ahead eval · ${file} · preset ${preset.id}@${preset.version} · ${ok.length}/${results.length} classified\n`);
 
   // Hide decision per sensitivity. Positive = labelled spoiler.
   console.log('sensitivity  threshold  recall   precision  hidden  misses  false alarms');
@@ -144,11 +167,11 @@ function report(results: Result[]): void {
   const alarms = mistakes.filter((r) => r.line.label !== 'spoiler');
 
   const row = (r: (typeof ok)[number]) =>
-    `  ${marks(r)}  spoiler ${f2(r.scores.spoiler)}  topic ${f2(r.scores.aboutTopic)}  ${short(r.line.text)}${r.line.note ? `  [${r.line.note}]` : ''}`;
+    `  ${marks(r)}  spoiler ${f2(r.scores.spoiler)}  topic ${f2(r.scores.aboutTopic)}  ${short(display(r.line))}${r.line.note ? `  [${r.line.note}]` : ''}`;
 
   console.log(`\nMisses (spoilers shown) · wrong at R/B/S`);
   console.log(misses.length ? misses.map(row).join('\n') : '  none');
-  console.log(`\nFalse alarms (safe tweets hidden) · wrong at R/B/S`);
+  console.log(`\nFalse alarms (safe posts hidden) · wrong at R/B/S`);
   console.log(alarms.length ? alarms.map((r) => `${row(r)}  (${r.line.label})`).join('\n') : '  none');
 
   const lat = ok.map((r) => r.latencyMs).sort((a, b) => a - b);
@@ -158,7 +181,7 @@ function report(results: Result[]): void {
 
   if (failed.length) {
     console.log(`\nFailed (${failed.length}):`);
-    for (const r of failed) console.log(`  ${short(r.line.text, 50)}  ->  ${r.error}`);
+    for (const r of failed) console.log(`  ${short(display(r.line), 50)}  ->  ${r.error}`);
   }
   console.log('');
 }
@@ -173,9 +196,10 @@ async function main(): Promise<number> {
     return 2;
   }
 
-  const lines = loadLines(path.join(root, 'eval', 'tweets.jsonl'));
+  const file = path.resolve(root, stringArg('file', 'eval/tweets.jsonl'));
+  const lines = loadLines(file);
   const concurrency = arg('concurrency', 4);
-  console.error(`Classifying ${lines.length} tweets (concurrency ${concurrency})…`);
+  console.error(`Classifying ${lines.length} posts from ${path.relative(root, file)} (concurrency ${concurrency})…`);
 
   let results: Result[];
   try {
@@ -188,7 +212,7 @@ async function main(): Promise<number> {
     throw err;
   }
 
-  report(results);
+  report(results, path.relative(root, file));
   return results.some((r) => r.scores) ? 0 : 1;
 }
 

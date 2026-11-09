@@ -1,4 +1,4 @@
-// Service worker: owns the API key, talks to Jev, caches scores, counts hidden tweets.
+// Service worker: owns the API key, talks to Jev, caches scores, counts hidden posts.
 // MV3 workers sleep and restart at will, so all state is either cheap to lose or mirrored
 // to chrome.storage.session.
 
@@ -10,6 +10,7 @@ import { anyEnabled, isActive, readApiKey, readPublic, today } from './storage';
 import type {
   ClassifyResponse,
   FailureReason,
+  Item,
   JevImageAsset,
   JevRequest,
   KeyStatus,
@@ -19,13 +20,12 @@ import type {
   ResponseFor,
   Scores,
   Settings,
-  TweetFields,
   Verdict,
 } from './types';
 
 // ---------------------------------------------------------------------------
 // Concurrency: at most 6 requests in flight, halved on 429/529, regrown slowly.
-// LIFO so the tweets the user just scrolled to are served first.
+// LIFO so the posts the user just scrolled to are served first.
 // ---------------------------------------------------------------------------
 
 class Limiter {
@@ -138,15 +138,15 @@ function call(body: JevRequest, apiKey: string, images: boolean): Promise<CallRe
 }
 
 /** One Jev request covering every preset passed in; returns scores in the same order. */
-async function fetchScores(presets: Preset[], tweet: TweetFields, scanImages: boolean, apiKey: string): Promise<Scores[]> {
+async function fetchScores(presets: Preset[], item: Item, scanImages: boolean, apiKey: string): Promise<Scores[]> {
   let assets: JevImageAsset[] = [];
-  if (scanImages && tweet.imageUrls.length && (tweet.media.hasPhoto || tweet.media.hasVideo)) {
-    assets = await loadImageAssets(tweet.imageUrls);
+  if (scanImages && item.imageUrls.length && (item.media.hasPhoto || item.media.hasVideo)) {
+    assets = await loadImageAssets(item.imageUrls);
   }
 
   if (assets.length) {
     try {
-      const { response } = await call(buildRequest(presets, tweet, assets), apiKey, true);
+      const { response } = await call(buildRequest(presets, item, assets), apiKey, true);
       return parseResponses(response, presets, true);
     } catch (err) {
       if (err instanceof JevError && err.reason === 'auth') throw err;
@@ -155,22 +155,22 @@ async function fetchScores(presets: Preset[], tweet: TweetFields, scanImages: bo
     }
   }
 
-  const { response } = await call(buildRequest(presets, tweet), apiKey, false);
+  const { response } = await call(buildRequest(presets, item), apiKey, false);
   return parseResponses(response, presets, false);
 }
 
 /**
- * Scores per muted item. Cached per item, so toggling an item or adding a new one only asks Jev
- * about the items it hasn't seen for this tweet, all in one request.
+ * Scores per muted topic. Cached per topic, so toggling a topic or adding a new one only asks Jev
+ * about the topics it hasn't seen for this post, all in one request.
  */
-async function getScores(presets: Preset[], tweet: TweetFields, settings: Settings, apiKey: string): Promise<Scored[]> {
-  const keys = presets.map((p) => scoreKey(p, tweet.id, settings.scanImages));
+async function getScores(presets: Preset[], item: Item, settings: Settings, apiKey: string): Promise<Scored[]> {
+  const keys = presets.map((p) => scoreKey(p, item.id, settings.scanImages));
   const cached = await Promise.all(keys.map((k) => cachedScores(k)));
   const found: Array<Scores | Promise<Scores> | undefined> = keys.map((k, i) => cached[i] ?? inflight.get(k));
 
   const missing = presets.map((_, i) => i).filter((i) => !found[i]);
   if (missing.length) {
-    const batch = fetchScores(missing.map((i) => presets[i]!), tweet, settings.scanImages, apiKey);
+    const batch = fetchScores(missing.map((i) => presets[i]!), item, settings.scanImages, apiKey);
     missing.forEach((i, j) => {
       const key = keys[i]!;
       const pending = batch.then((all) => {
@@ -193,9 +193,9 @@ function failureReason(err: unknown): FailureReason {
   return 'unknown';
 }
 
-async function classify(tweet: TweetFields): Promise<ClassifyResponse> {
+async function classify(item: Item): Promise<ClassifyResponse> {
   await sessionReady;
-  const revealed = reveals.has(tweet.id);
+  const revealed = reveals.has(item.id);
   const { settings, keyStatus } = await state;
   const apiKey = await readApiKey();
   if (!isActive(settings, keyStatus) || !apiKey) {
@@ -205,8 +205,8 @@ async function classify(tweet: TweetFields): Promise<ClassifyResponse> {
   const presets = activePresets(settings.mutes);
   let verdict: Verdict;
   try {
-    const scored = await getScores(presets, tweet, settings, apiKey);
-    verdict = decideAll(scored, tweet.media, settings.sensitivity);
+    const scored = await getScores(presets, item, settings, apiKey);
+    verdict = decideAll(scored, item.media, settings.sensitivity);
   } catch (err) {
     const reason = failureReason(err);
     if (reason === 'auth') void markRejected(apiKey);
@@ -214,7 +214,7 @@ async function classify(tweet: TweetFields): Promise<ClassifyResponse> {
     verdict = { kind: 'error', reason };
   }
 
-  if (verdict.kind === 'spoiler') void countHidden(tweet.id);
+  if (verdict.kind === 'spoiler') void countHidden(item.id);
   return { verdict, revealed };
 }
 
@@ -316,7 +316,7 @@ void init();
 async function handle(msg: Message): Promise<ResponseFor<Message>> {
   switch (msg.type) {
     case 'classify':
-      return classify(msg.tweet);
+      return classify(msg.item);
     case 'setReveal':
       await setReveal(msg.id, msg.revealed);
       return { ok: true };

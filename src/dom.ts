@@ -1,6 +1,6 @@
 // Everything that knows about X's markup lives here. When X changes its DOM, this is the file to fix.
 
-import type { MediaFlags, TweetFields } from './types';
+import type { Item, MediaFlags } from './types';
 
 export const SEL = {
   article: 'article[data-testid="tweet"]',
@@ -92,7 +92,7 @@ export function readMediaFlags(article: Element): MediaFlags {
   };
 }
 
-export function extractTweet(article: Element): TweetFields {
+export function extractTweet(article: Element): Item {
   const texts = [...article.querySelectorAll(SEL.text)];
   const main = texts.find((t) => !isInQuote(t, article)) ?? texts[0];
   const quoted = texts.find((t) => t !== main);
@@ -110,8 +110,11 @@ export function extractTweet(article: Element): TweetFields {
     if (v.poster) imageUrls.push(v.poster);
   }
 
-  const fields: Omit<TweetFields, 'id'> = {
+  const fields: Omit<Item, 'id'> = {
+    site: 'x',
+    kind: 'tweet',
     author: readAuthor(article),
+    title: '',
     text: readText(main),
     quoted: readText(quoted),
     cardTitle: card ? readText(card).slice(0, 300) : '',

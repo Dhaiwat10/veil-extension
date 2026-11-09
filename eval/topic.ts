@@ -1,11 +1,12 @@
 // Quick check for free-text topic muting: `npm run eval:topic -- AI` (or crypto, etc.).
-// Classifies a small mixed set of tweets and prints which ones would be hidden at each sensitivity.
+// Classifies a small mixed set of tweets and YouTube video titles and prints which ones would be
+// hidden at each sensitivity.
 
 import { readFileSync } from 'node:fs';
 import { buildRequest, isHidden, parseResponse } from '../src/classifier';
 import { callJevWithRetry } from '../src/jev';
 import { topicPreset } from '../src/presets';
-import { SENSITIVITIES } from '../src/types';
+import { SENSITIVITIES, type ClassifierInput } from '../src/types';
 
 function apiKey(): string {
   if (process.env.TYPESAFE_API_KEY) return process.env.TYPESAFE_API_KEY.trim();
@@ -35,6 +36,15 @@ const TWEETS = [
   'My cat knocked my coffee onto my keyboard at 7am',
 ];
 
+/** YouTube video listings: [title, channel]. */
+const VIDEOS: Array<[string, string]> = [];
+
+const base = { quoted: '', cardTitle: '', imageAlts: [] };
+const INPUTS: Array<{ label: string; input: ClassifierInput }> = [
+  ...TWEETS.map((text) => ({ label: text, input: { ...base, kind: 'tweet' as const, author: '@eval', title: '', text } })),
+  ...VIDEOS.map(([title, channel]) => ({ label: `▶ ${title}`, input: { ...base, kind: 'video' as const, author: channel, title, text: '' } })),
+];
+
 const topic = process.argv.slice(2).join(' ').trim() || 'AI';
 const key = apiKey();
 if (!key) {
@@ -43,15 +53,15 @@ if (!key) {
 }
 
 const preset = topicPreset(topic);
-console.log(`Muting "${preset.label}" · ${TWEETS.length} tweets\n`);
-console.log('hide R B S   score   tweet');
+console.log(`Muting "${preset.label}" · ${TWEETS.length} tweets, ${VIDEOS.length} videos\n`);
+console.log('hide R B S   score   post');
 
 const rows = await Promise.all(
-  TWEETS.map(async (text) => {
-    const body = buildRequest(preset, { author: '@eval', text, quoted: '', cardTitle: '', imageAlts: [] });
+  INPUTS.map(async ({ label, input }) => {
+    const body = buildRequest(preset, input);
     const started = performance.now();
     const { response } = await callJevWithRetry(body, { apiKey: key });
-    return { text, scores: parseResponse(response, preset, false), ms: performance.now() - started };
+    return { text: label, scores: parseResponse(response, preset, false), ms: performance.now() - started };
   }),
 );
 

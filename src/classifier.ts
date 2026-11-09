@@ -1,5 +1,5 @@
 // Pure classification logic shared by the service worker and the eval harness.
-// tweet fields -> request body, response -> scores, scores + rules -> verdict.
+// item fields -> request body, response -> scores, scores + rules -> verdict.
 // No I/O here: the HTTP call lives in jev.ts, image fetching in images.ts.
 
 import type {
@@ -26,7 +26,7 @@ export const Q = {
   imageSpoiler: 'image_spoiler',
 } as const;
 
-const LIMITS = { text: 1200, quoted: 800, card: 240, alt: 300, alts: 4 } as const;
+const LIMITS = { title: 200, text: 1200, quoted: 800, card: 240, alt: 300, alts: 4 } as const;
 
 function clip(value: string, max: number): string {
   const s = value.replace(/\s+/g, ' ').trim();
@@ -49,20 +49,24 @@ function bind(spec: NoulSpec, i: number): JevNoulQuestion {
 }
 
 /**
- * Builds one request asking every preset's questions about one tweet. Jev answers all questions
- * in parallel against the same state, so muting several topics costs barely any extra latency.
- * State is structured JSON rather than prose so text inside a tweet cannot pose as part of the prompt.
+ * Builds one request asking every preset's questions about one item (tweet, video listing,
+ * Short or comment). Jev answers all questions in parallel against the same state, so muting
+ * several topics costs barely any extra latency. State is structured JSON rather than prose so
+ * text inside a post cannot pose as part of the prompt.
  */
 export function buildRequest(
   presets: Preset | readonly Preset[],
-  tweet: ClassifierInput,
+  item: ClassifierInput,
   images: readonly JevImageAsset[] = [],
 ): JevRequest {
   const list = Array.isArray(presets) ? presets : [presets as Preset];
-  const t: JsonObject = { author: clip(tweet.author, 64), text: clip(tweet.text, LIMITS.text) };
-  if (tweet.quoted.trim()) t.quoted = clip(tweet.quoted, LIMITS.quoted);
-  if (tweet.cardTitle.trim()) t.card = clip(tweet.cardTitle, LIMITS.card);
-  const alts = tweet.imageAlts.map((a) => clip(a, LIMITS.alt)).filter(Boolean).slice(0, LIMITS.alts);
+  const t: JsonObject = { kind: item.kind, author: clip(item.author, 64) };
+  if (item.title.trim()) t.title = clip(item.title, LIMITS.title);
+  // A tweet always carries its text (even empty); a video listing only when it has a snippet.
+  if (item.text.trim() || !item.title.trim()) t.text = clip(item.text, LIMITS.text);
+  if (item.quoted.trim()) t.quoted = clip(item.quoted, LIMITS.quoted);
+  if (item.cardTitle.trim()) t.card = clip(item.cardTitle, LIMITS.card);
+  const alts = item.imageAlts.map((a) => clip(a, LIMITS.alt)).filter(Boolean).slice(0, LIMITS.alts);
   if (alts.length) t.image_alt = alts;
 
   const topics: JsonObject = {};
@@ -75,7 +79,7 @@ export function buildRequest(
     if (images.length) questions[qid(i, Q.imageSpoiler)] = bind(preset.questions.image_spoiler, i);
   });
 
-  const req: JevRequest = { model: JEV_MODEL, state: { topics, tweet: t }, questions };
+  const req: JevRequest = { model: JEV_MODEL, state: { topics, post: t }, questions };
   if (images.length) {
     const refs = images.map((_, i) => `img-${i}`);
     t.images = refs;
@@ -124,7 +128,7 @@ export interface Scored {
 
 /**
  * The rules. Kept separate from requests so a sensitivity change re-uses cached scores.
- * A tweet is hidden if any muted item says so; on-topic media is blurred for spoiler presets.
+ * An item is hidden if any muted topic says so; on-topic media is blurred for spoiler presets.
  */
 export function decideAll(entries: readonly Scored[], media: MediaFlags, sensitivity: Sensitivity): Verdict {
   for (const { preset, scores } of entries) {
@@ -151,7 +155,7 @@ export function decide(scores: Scores, media: MediaFlags, sensitivity: Sensitivi
   return decideAll([{ preset, scores }], media, sensitivity);
 }
 
-/** Convenience for the eval harness: is this tweet's text hidden at this sensitivity? */
+/** Convenience for the eval harness: is this item's text hidden at this sensitivity? */
 export function isHidden(scores: Scores, sensitivity: Sensitivity, preset: Preset): boolean {
   return decide(scores, { hasPhoto: false, hasVideo: false, hasCard: false }, sensitivity, preset).kind === 'spoiler';
 }

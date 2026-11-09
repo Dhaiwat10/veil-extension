@@ -1,20 +1,32 @@
 // Shared types for the content script, service worker, UI pages and eval harness.
 
 // ---------------------------------------------------------------------------
-// Tweets
+// Items (a tweet, a YouTube video listing, a Short, a comment)
 // ---------------------------------------------------------------------------
 
-/** Everything the content script reads out of one tweet article. */
-export interface TweetFields {
-  /** Status id from the permalink, or a content hash prefixed with `h:` when there is none. */
+export type Site = 'x' | 'youtube';
+export type ItemKind = 'tweet' | 'video' | 'short' | 'comment';
+
+/** Everything a site adapter reads out of one post in the feed. */
+export interface Item {
+  /**
+   * Stable id: an X status id, `yt:<videoId>`, `ytc:<commentId>`, or a content hash prefixed with
+   * `h:` when there is none.
+   */
   id: string;
+  site: Site;
+  kind: ItemKind;
+  /** `@handle` on X, channel name on YouTube. */
   author: string;
+  /** Video title; empty for tweets and comments. */
+  title: string;
+  /** Tweet text, video description snippet, or comment text. */
   text: string;
   quoted: string;
   cardTitle: string;
   /** Author-written alt texts (X's generic "Image" placeholder is dropped). */
   imageAlts: string[];
-  /** pbs.twimg.com photo and video-poster URLs, in DOM order. */
+  /** pbs.twimg.com photo / video-poster URLs, or the i.ytimg.com thumbnail, in DOM order. */
   imageUrls: string[];
   media: MediaFlags;
 }
@@ -25,8 +37,8 @@ export interface MediaFlags {
   hasCard: boolean;
 }
 
-/** The subset of a tweet the classifier needs. The eval harness builds these directly. */
-export type ClassifierInput = Pick<TweetFields, 'author' | 'text' | 'quoted' | 'cardTitle' | 'imageAlts'>;
+/** The subset of an item the classifier needs. The eval harness builds these directly. */
+export type ClassifierInput = Pick<Item, 'kind' | 'author' | 'title' | 'text' | 'quoted' | 'cardTitle' | 'imageAlts'>;
 
 // ---------------------------------------------------------------------------
 // Classification
@@ -35,7 +47,7 @@ export type ClassifierInput = Pick<TweetFields, 'author' | 'text' | 'quoted' | '
 export type Sensitivity = 'relaxed' | 'balanced' | 'strict';
 export const SENSITIVITIES: readonly Sensitivity[] = ['relaxed', 'balanced', 'strict'];
 
-/** Raw model output for one tweet. Cached; rules are applied on top so thresholds can change for free. */
+/** Raw model output for one item. Cached; rules are applied on top so thresholds can change for free. */
 export interface Scores {
   aboutTopic: number;
   spoiler: number;
@@ -173,7 +185,7 @@ export interface LocalStore {
 
 export interface ClassifyRequest {
   type: 'classify';
-  tweet: TweetFields;
+  item: Item;
 }
 export type ClassifyResponse = { verdict: Verdict; revealed: boolean };
 
