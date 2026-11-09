@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Veil</title>
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="eye.css" />
+    <style>
+      :root {
+        --page: min(880px, 100% - 48px);
+        --side: 300px;
+        --gap: 32px;
+      }
+
+      body {
+        min-height: 100vh;
+      }
+
+      /* Header ---------------------------------------------------------------- */
+
+      .top {
+        border-bottom: 1px solid var(--border);
+      }
+
+      .top-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: var(--page);
+        height: 52px;
+        margin: 0 auto;
+      }
+
+      .link {
+        border-radius: 4px;
+        color: var(--text-2);
+        font-size: 12px;
+        font-weight: 510;
+        text-decoration: none;
+        transition: color var(--fast) var(--ease);
+      }
+
+      .link:hover {
+        color: var(--text);
+      }
+
+      /* Page ------------------------------------------------------------------ */
+
+      .page {
+        width: var(--page);
+        margin: 0 auto;
+        padding: 56px 0 72px;
+      }
+
+      h1 {
+        margin: 0 0 36px;
+        font-size: 24px;
+        font-weight: 590;
+        line-height: 1.25;
+        letter-spacing: -0.022em;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: var(--side) 1fr;
+        grid-template-rows: auto auto 1fr;
+        grid-template-areas:
+          "mutes feed"
+          "pin feed"
+          "actions feed";
+        column-gap: var(--gap);
+        align-items: start;
+      }
+
+      .mutes { grid-area: mutes; }
+      .pin { grid-area: pin; }
+      .actions { grid-area: actions; }
+      .feed-section { grid-area: feed; min-width: 0; }
+
+      .section-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        height: 18px;
+        margin: 0 0 8px;
+        padding: 0 13px;
+      }
+
+      .label {
+        margin: 0;
+        color: var(--text-2);
+        font-size: 12px;
+        font-weight: 510;
+      }
+
+      .count {
+        color: var(--text-2);
+        font-size: 12px;
+        font-weight: 560;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .panel {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--panel);
+        box-shadow: var(--highlight), var(--shadow);
+      }
+
+      /* Muted content ---------------------------------------------------------- */
+
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 12px 12px 10px;
+      }
+
+      .chips:empty {
+        display: none;
+      }
+
+      button.chip {
+        max-width: 100%;
+        height: 26px;
+        border-color: var(--border-strong);
+        color: var(--text-2);
+        cursor: pointer;
+        transition:
+          background-color var(--fast) var(--ease),
+          border-color var(--fast) var(--ease),
+          color var(--fast) var(--ease);
+      }
+
+      button.chip span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      button.chip::before {
+        background: var(--grey);
+        box-shadow: none;
+        transition: background-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+      }
+
+      button.chip:hover {
+        background: var(--hover);
+        color: var(--text);
+      }
+
+      button.chip[aria-pressed="true"] {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--text);
+      }
+
+      button.chip[aria-pressed="true"]::before {
+        background: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-soft);
+      }
+
+      button.chip[aria-invalid="true"] {
+        animation: nudge 220ms var(--ease);
+      }
+
+      .add {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 40px;
+        padding: 0 10px 0 6px;
+      }
+
+      .chips:not(:empty) + .add {
+        border-top: 1px solid var(--border);
+      }
+
+      .add input {
+        flex: 1;
+        min-width: 0;
+        height: 28px;
+        padding: 0 6px;
+        border: 0;
+        border-radius: 5px;
+        outline: 0;
+        background: transparent;
+        color: var(--text);
+        transition: box-shadow var(--fast) var(--ease);
+      }
+
+      .add input::placeholder {
+        color: var(--text-3);
+      }
+
+      .add input[aria-invalid="true"] {
+        animation: nudge 220ms var(--ease);
+        box-shadow: inset 0 0 0 1px var(--red), 0 0 0 3px rgb(235 87 87 / 0.16);
+      }
+
+      @keyframes nudge {
+        25% { transform: translateX(-3px); }
+        75% { transform: translateX(3px); }
+      }
+
+      .add-btn {
+        width: 30px;
+        height: 24px;
+        color: var(--text-3);
+      }
+
+      .add-btn svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      .add-btn:disabled {
+        cursor: default;
+      }
+
+      .add:has(input:not(:placeholder-shown)) .add-btn {
+        color: var(--accent);
+      }
+
+      .add:has(input:not(:placeholder-shown)) .add-btn:hover {
+        background: var(--accent-soft);
+      }
+
+      /* Pin hint ---------------------------------------------------------------- */
+
+      .pin {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-top: 16px;
+        padding: 10px 14px 10px 10px;
+        transition: opacity var(--base) var(--ease);
+      }
+
+      .pin[hidden] {
+        display: none;
+      }
+
+      .pin[data-leaving] {
+        opacity: 0;
+      }
+
+      .pin svg {
+        width: 92px;
+        height: 52px;
+      }
+
+      .pin-label {
+        color: var(--text);
+        font-weight: 510;
+        letter-spacing: -0.006em;
+      }
+
+      .pin .ill-surface { fill: var(--bg); stroke: var(--border-strong); }
+      .pin .ill-card { fill: var(--raised); stroke: var(--border-strong); }
+      .pin .ill-line { fill: var(--border-strong); }
+      .pin .ill-icon { stroke: var(--text-3); }
+      .pin .ill-pin { stroke: var(--accent); }
+      .pin .ill-ring { fill: var(--accent-soft); }
+      .pin .ill-glyph { fill: #111214; }
+      .pin .ill-glyph-eye { stroke: #f7f8f8; }
+      .pin .ill-pupil { fill: var(--accent); }
+
+      .pin .ill-ring {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: ring 1600ms var(--ease) infinite alternate;
+      }
+
+      @keyframes ring {
+        from { transform: scale(0.8); opacity: 0.5; }
+        to { transform: scale(1.1); opacity: 1; }
+      }
+
+      /* Actions ----------------------------------------------------------------- */
+
+      .actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 16px;
+      }
+
+      .actions .btn {
+        height: 32px;
+        padding: 0 14px;
+        font-size: 13px;
+        text-decoration: none;
+      }
+
+      /* Sample feed ------------------------------------------------------------- */
+
+      .feed {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        overflow: hidden;
+      }
+
+      .post {
+        position: relative;
+        display: grid;
+        grid-template-columns: 32px 1fr;
+        gap: 10px;
+        padding: 12px 40px 13px 14px;
+      }
+
+      .post + .post {
+        border-top: 1px solid var(--border);
+      }
+
+      .avatar {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--a), var(--b));
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+      }
+
+      .post-body {
+        min-width: 0;
+      }
+
+      .post-head {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        min-width: 0;
+        white-space: nowrap;
+      }
+
+      .name {
+        font-weight: 590;
+        letter-spacing: -0.008em;
+      }
+
+      .handle {
+        overflow: hidden;
+        color: var(--text-3);
+        text-overflow: ellipsis;
+      }
+
+      .post-text {
+        margin: 2px 0 0;
+        color: var(--text);
+        overflow-wrap: anywhere;
+      }
+
+      .photo {
+        margin-top: 10px;
+        height: 168px;
+        width: 100%;
+        border-radius: 10px;
+        box-shadow: inset 0 0 0 1px var(--border);
+        background: var(--photo);
+        /* Keeps the blur inside the photo, also while it fades out. */
+        clip-path: inset(0 round 10px);
+      }
+
+      .nsa-eye[hidden] {
+        display: none;
+      }
+
+      /* Blur: the real eye button (eye.css) and the real blur strengths. */
+      .feed .nsa-eye:not([data-surface="media"]) {
+        --nsa-fg: var(--text);
+        --nsa-bg: var(--panel);
+      }
+
+      .post .post-text {
+        --nsa-blur: var(--nsa-text-hidden);
+      }
+
+      .post .photo {
+        --nsa-blur: var(--nsa-media-hidden);
+      }
+
+      /* Fade toward visible states only; blurring again is instant, like on X. */
+      .post:is([data-state="clear"], [data-state="revealed"], [data-state="media"]) :is(.post-text, .photo) {
+        transition: filter var(--nsa-fade) ease-out;
+      }
+
+      .post[data-state="spoiler"] :is(.post-text, .photo),
+      .post[data-state="media"] .photo {
+        filter: blur(var(--nsa-blur));
+        -webkit-user-select: none;
+        user-select: none;
+        cursor: pointer;
+
+        & * {
+          pointer-events: none;
+        }
+      }
+
+      /* Narrow ------------------------------------------------------------------- */
+
+      @media (max-width: 720px) {
+        .page {
+          padding-top: 40px;
+        }
+
+        h1 {
+          margin-bottom: 28px;
+          font-size: 22px;
+        }
+
+        .grid {
+          grid-template-columns: 1fr;
+          grid-template-rows: none;
+          grid-template-areas: "mutes" "feed" "pin" "actions";
+        }
+
+        .feed-section {
+          margin-top: 24px;
+        }
+
+        .pin {
+          margin-top: 24px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-inner">
+        <span class="brand">
+          <span class="glyph" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M3 12C5.3 7.7 8.3 5.6 12 5.6S18.7 7.7 21 12c-2.3 4.3-5.3 6.4-9 6.4S5.3 16.3 3 12Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              <circle class="pupil" cx="12" cy="12" r="3" />
+            </svg>
+          </span>
+          <span class="wordmark">Veil</span>
+        </span>
+        <a class="link" id="privacy" href="#" target="_blank" rel="noopener">Privacy</a>
+      </div>
+    </header>
+
+    <main class="page">
+      <h1>Mute anything on X and YouTube.</h1>
+
+      <div class="grid">
+        <section class="mutes" aria-labelledby="muted-label">
+          <div class="section-head">
+            <h2 class="label" id="muted-label">Muted content</h2>
+          </div>
+          <div class="panel">
+            <div class="chips" id="chips"></div>
+            <form class="add" id="add-form" autocomplete="off">
+              <input id="add-input" type="text" maxlength="60" spellcheck="false" placeholder="Dune spoilers" aria-label="Add a topic to mute" />
+              <button class="icon-btn add-btn" type="submit" aria-label="Add topic" title="Add">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </button>
+            </form>
+          </div>
+        </section>
+
+        <section class="feed-section" aria-labelledby="feed-label">
+          <div class="section-head">
+            <h2 class="label" id="feed-label">Sample posts</h2>
+            <span class="count" id="count">0</span>
+          </div>
+          <ul class="panel feed" id="feed"></ul>
+        </section>
+
+        <div class="panel pin" id="pin" hidden>
+          <!-- The toolbar's extensions menu: the puzzle piece, and Veil's row with its pin. -->
+          <svg viewBox="0 0 92 52" fill="none" aria-hidden="true">
+            <rect class="ill-surface" x="0.5" y="0.5" width="91" height="18" rx="5" />
+            <rect class="ill-line" x="7" y="7.5" width="36" height="4" rx="2" />
+            <path class="ill-icon" d="M71 6.5h3.2a1.6 1.6 0 1 1 3.2 0h3.1v3.1a1.6 1.6 0 1 1 0 3.2v3.2h-3.1a1.6 1.6 0 1 0-3.2 0H71v-3.2a1.6 1.6 0 1 0 0-3.2Z" stroke-width="1.1" stroke-linejoin="round" />
+            <rect class="ill-card" x="22.5" y="23.5" width="69" height="26" rx="6" />
+            <rect class="ill-glyph" x="29" y="30" width="13" height="13" rx="3.5" />
+            <path class="ill-glyph-eye" d="M31.2 36.5c1.1-2 2.6-3 4.3-3s3.2 1 4.3 3c-1.1 2-2.6 3-4.3 3s-3.2-1-4.3-3Z" stroke-width="1" stroke-linejoin="round" />
+            <circle class="ill-pupil" cx="35.5" cy="36.5" r="1.2" />
+            <rect class="ill-line" x="47" y="34.5" width="20" height="4" rx="2" />
+            <circle class="ill-ring" cx="80" cy="36.5" r="8" />
+            <path class="ill-pin" d="M78 32.5h4M78.6 32.5v3.2l-1.6 1.9h6l-1.6-1.9v-3.2M80 37.6v3.4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span class="pin-label">Pin Veil</span>
+        </div>
+
+        <div class="actions">
+          <a class="btn btn-primary" href="https://x.com/home" target="_blank" rel="noopener">Open X</a>
+          <a class="btn" href="https://www.youtube.com/" target="_blank" rel="noopener">Open YouTube</a>
+        </div>
+      </div>
+    </main>
+
+    <script src="welcome.js"></script>
+  </body>
+</html>
