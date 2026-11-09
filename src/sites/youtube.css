@@ -2,100 +2,143 @@
  * No Spoilers Ahead: YouTube styles. Shared variables and the reveal button live in core/eye.css.
  * Host and region selectors mirror src/adapters/youtube.ts; keep the two in step.
  *
- * Hide first: these rules apply from document_start, before any script runs, to every listing
- * that has not been cleared yet. Thumbnail containers are blurred, not images, so a lazy image
- * that loads later is already covered.
+ * Hide first: these rules apply from document_start, before any script runs, to every listing and
+ * comment that has not been cleared yet. Thumbnail containers are blurred, not images, so a lazy
+ * image that loads later is already covered.
  *
- *   hosts    ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model
- *   photo    ytd-thumbnail, yt-thumbnail-view-model
- *   text     the listing's <h3> title, the search description snippet
+ *   listings   ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model,
+ *              ytm-shorts-lockup-view-model(-v2), ytd-reel-item-renderer
+ *     photo    ytd-thumbnail, yt-thumbnail-view-model, a Shorts lockup's /shorts/ image link
+ *     text     the <h3> title, the search description snippet
+ *   comments   ytd-comment-view-model
+ *     text     #content-text
+ *
+ * A host nested inside another host is not a host (the script skips it too), hence the
+ * :not(:is(…) *) on every host selector: ytm-shorts-lockup-view-model-v2 wraps a v1 lockup.
  */
 
-/* Hosts are the positioning context for the reveal button. */
-html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model) {
-  position: relative;
+html:not([data-nsa-off]) {
+  /* -------------------------------------------------------------------------
+   * Hosts: positioning context for the eye, and blur strength per state
+   * (light while pending, heavier once confirmed), inherited by their regions.
+   * ----------------------------------------------------------------------- */
 
-  & > .nsa-eye {
-    /* Above thumbnail overlays (duration, progress), below YouTube's menus and masthead. */
-    z-index: 3;
+  & :is(
+    ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model,
+    ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-reel-item-renderer,
+    ytd-comment-view-model
+  ):not(:is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-reel-item-renderer, ytd-comment-view-model) *) {
+    position: relative;
+    --nsa-yt-text: var(--nsa-text-pending);
+    --nsa-yt-photo: var(--nsa-media-pending);
+
+    &:is([data-nsa="spoiler"], [data-nsa="error"]) {
+      --nsa-yt-text: var(--nsa-text-hidden);
+      --nsa-yt-photo: var(--nsa-media-hidden);
+    }
+    &[data-nsa="media"] {
+      --nsa-yt-photo: var(--nsa-media-hidden);
+    }
+
+    & > .nsa-eye {
+      /* Above thumbnail overlays (duration, progress), below YouTube's menus and masthead. */
+      z-index: 3;
+    }
+
+    /* Revealed, the eye-off sits on the thumbnail itself, so it keeps its backdrop to stay legible. */
+    & > .nsa-eye[data-state="revealed"] {
+      opacity: 0.55;
+      background: color-mix(in srgb, var(--nsa-bg, transparent) 70%, transparent);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+    }
+    &:hover > .nsa-eye[data-state="revealed"],
+    & > .nsa-eye[data-state="revealed"]:focus-visible {
+      opacity: 0.95;
+    }
   }
 
-  /* Revealed, the eye-off sits on the thumbnail itself, so it keeps its backdrop to stay legible. */
-  & > .nsa-eye[data-state="revealed"] {
-    opacity: 0.55;
-    background: color-mix(in srgb, var(--nsa-bg, transparent) 70%, transparent);
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
-  }
-  &:hover > .nsa-eye[data-state="revealed"],
-  & > .nsa-eye[data-state="revealed"]:focus-visible {
-    opacity: 0.95;
-  }
-}
+  /* -------------------------------------------------------------------------
+   * Blurred text: every state except clear / revealed / media.
+   * ----------------------------------------------------------------------- */
 
-html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model) {
-  /* Blur strength per region and state: light while pending, heavier once confirmed. */
-  & :is(h3, .metadata-snippet-container, #description-text) {
-    --nsa-blur: var(--nsa-text-pending);
-  }
-  & :is(ytd-thumbnail, yt-thumbnail-view-model) {
-    --nsa-blur: var(--nsa-media-pending);
-  }
-  &:is([data-nsa="spoiler"], [data-nsa="error"]) :is(h3, .metadata-snippet-container, #description-text) {
-    --nsa-blur: var(--nsa-text-hidden);
-  }
-  &:is([data-nsa="spoiler"], [data-nsa="error"], [data-nsa="media"]) :is(ytd-thumbnail, yt-thumbnail-view-model) {
-    --nsa-blur: var(--nsa-media-hidden);
+  & :is(
+    ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model,
+    ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-reel-item-renderer
+  ):not(:is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-reel-item-renderer, ytd-comment-view-model) *):not([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]) :is(
+    h3,
+    .metadata-snippet-container,
+    #description-text:not(.metadata-snippet-container #description-text)
+  ),
+  & ytd-comment-view-model:not(:is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-reel-item-renderer, ytd-comment-view-model) *):not([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]) #content-text {
+    filter: blur(var(--nsa-yt-text));
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: pointer;
+
+    /* Clicks land on the region itself, so the script can turn them into a reveal. */
+    & * {
+      pointer-events: none !important;
+    }
   }
 
-  /* Fade toward visible states only: a recycled listing that goes back to pending re-blurs instantly. */
-  &:is([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]) :is(h3, .metadata-snippet-container, #description-text, ytd-thumbnail, yt-thumbnail-view-model) {
+  /* -------------------------------------------------------------------------
+   * Blurred thumbnails: every state except clear / revealed, and media only with `photo`.
+   * ----------------------------------------------------------------------- */
+
+  & :is(
+    ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model,
+    ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-reel-item-renderer
+  ):not(:is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-reel-item-renderer, ytd-comment-view-model) *):is(:not([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]), [data-nsa="media"][data-nsa-blur~="photo"]) {
+    & :is(ytd-thumbnail, yt-thumbnail-view-model),
+    &:is(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2) a[href^="/shorts/"]:has(img):not(:has(ytd-thumbnail, yt-thumbnail-view-model)) {
+      filter: blur(var(--nsa-yt-photo));
+      /* Keep the blur inside YouTube's rounded box instead of smearing over the grid. */
+      clip-path: inset(0 round 12px);
+      -webkit-user-select: none;
+      user-select: none;
+      cursor: pointer;
+
+      /* Clicks land on the region itself, so the script can turn them into a reveal. */
+      & * {
+        pointer-events: none !important;
+      }
+    }
+  }
+  & ytd-compact-video-renderer:not(:is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-reel-item-renderer, ytd-comment-view-model) *):is(:not([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]), [data-nsa="media"][data-nsa-blur~="photo"]) ytd-thumbnail {
+    clip-path: inset(0 round 8px);
+  }
+
+  /* -------------------------------------------------------------------------
+   * Fade toward visible states only: a recycled listing that goes back to pending re-blurs instantly.
+   * ----------------------------------------------------------------------- */
+
+  & :is(
+    ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model,
+    ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-reel-item-renderer,
+    ytd-comment-view-model
+  ):not(:is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model, ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytd-reel-item-renderer, ytd-comment-view-model) *):is([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]) :is(
+    h3, .metadata-snippet-container, #description-text, #content-text,
+    ytd-thumbnail, yt-thumbnail-view-model, a[href^="/shorts/"]
+  ) {
     transition: filter var(--nsa-fade) ease-out;
   }
 }
 
-/* ---------------------------------------------------------------------------
- * Blurred regions
- * ------------------------------------------------------------------------- */
-
-html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model):not([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]) :is(
-  h3,
-  .metadata-snippet-container,
-  #description-text:not(.metadata-snippet-container #description-text),
-  ytd-thumbnail,
-  yt-thumbnail-view-model
-),
-html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model)[data-nsa="media"][data-nsa-blur~="photo"] :is(ytd-thumbnail, yt-thumbnail-view-model) {
-  filter: blur(var(--nsa-blur, var(--nsa-media-pending)));
-  -webkit-user-select: none;
-  user-select: none;
-  cursor: pointer;
-
-  /* Clicks land on the region itself, so the script can turn them into a reveal. */
-  & * {
-    pointer-events: none !important;
-  }
-}
-
-/* Keep thumbnail blur inside YouTube's rounded box instead of smearing over the grid. */
-html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model):not([data-nsa="clear"], [data-nsa="revealed"]) :is(ytd-thumbnail, yt-thumbnail-view-model) {
-  clip-path: inset(0 round 12px);
-}
-html:not([data-nsa-off]) ytd-compact-video-renderer:not([data-nsa="clear"], [data-nsa="revealed"]) ytd-thumbnail {
-  clip-path: inset(0 round 8px);
-}
-
 /*
- * Hover previews: the script swallows hover events over blurred listings so YouTube never starts
- * one. Backstop for a preview player YouTube mounts outside the listing anyway: while the pointer
- * is on a blurred listing, the shared preview layer is blurred too.
+ * Hover previews: the script swallows hover events over blurred posts so YouTube never starts one.
+ * Backstop for a preview player YouTube mounts outside the listing anyway: while the pointer is on a
+ * blurred post, the shared preview layer is blurred too.
  */
 html[data-nsa-hover]:not([data-nsa-off]) :is(ytd-video-preview, #video-preview, #inline-preview-player) {
   filter: blur(var(--nsa-media-hidden));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model):is([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]) :is(h3, .metadata-snippet-container, #description-text, ytd-thumbnail, yt-thumbnail-view-model) {
-    transition: none;
+  html:not([data-nsa-off]) [data-nsa] :is(
+    h3, .metadata-snippet-container, #description-text, #content-text,
+    ytd-thumbnail, yt-thumbnail-view-model, a[href^="/shorts/"]
+  ) {
+    transition: none !important;
   }
 }

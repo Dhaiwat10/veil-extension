@@ -11,28 +11,51 @@ import { hash, readText } from './util';
 
 /** Video listings: home grid (both renderers), search results, watch-page sidebar. */
 const VIDEO_HOSTS = ['ytd-rich-grid-media', 'ytd-video-renderer', 'ytd-compact-video-renderer', 'yt-lockup-view-model'];
+/** Shorts shelf. Unverified against the live site: built from public markup samples. */
+const SHORTS_HOSTS = ['ytm-shorts-lockup-view-model', 'ytm-shorts-lockup-view-model-v2', 'ytd-reel-item-renderer'];
+/** Comment threads and replies (siblings, never nested in each other). */
+const COMMENT_HOST = 'ytd-comment-view-model';
 
-const HOSTS = [...VIDEO_HOSTS];
+const LISTING_HOSTS = [...VIDEO_HOSTS, ...SHORTS_HOSTS];
+const HOSTS = [...LISTING_HOSTS, COMMENT_HOST];
 const HOST = HOSTS.join(',');
 const within = (hosts: readonly string[], sel: string) => `:is(${hosts.join(',')}) ${sel}`;
 
 const SEL = {
   /** Thumbnail containers exist before the lazy image loads, so blurring them never flashes. */
   thumbnail: 'ytd-thumbnail, yt-thumbnail-view-model',
-  /** The title heading, in every listing renderer. */
-  title: within(VIDEO_HOSTS, 'h3'),
+  /** The Shorts lockup's thumbnail is a plain image inside its /shorts/ link. */
+  shortThumbnail: within(
+    ['ytm-shorts-lockup-view-model', 'ytm-shorts-lockup-view-model-v2'],
+    'a[href^="/shorts/"]:has(img):not(:has(ytd-thumbnail, yt-thumbnail-view-model))',
+  ),
+  /** The title heading, in every listing renderer (a comment's <h3> is its author, so not there). */
+  title: within(LISTING_HOSTS, 'h3'),
+  commentText: `${COMMENT_HOST} #content-text`,
   /** Search-result description snippet (two generations of markup; never both on one element). */
   snippet: '.metadata-snippet-container, #description-text:not(.metadata-snippet-container #description-text)',
 } as const;
 
 /** Blurrable regions; the thumbnail comes first so the eye sits on it. */
 const REGIONS: ReadonlyArray<readonly [RegionKind, string]> = [
-  ['photo', SEL.thumbnail],
-  ['text', `${SEL.title}, ${SEL.snippet}`],
+  ['photo', `${SEL.thumbnail}, ${SEL.shortThumbnail}`],
+  ['text', `${SEL.title}, ${SEL.snippet}, ${SEL.commentText}`],
 ];
 
 const WATCH_RE = /\/watch\?(?:[^#]*&)?v=([\w-]{11})/;
 const SHORTS_RE = /\/shorts\/([\w-]{11})/;
+/** A comment's permalink (its timestamp) carries `lc=<commentId>`; a reply's id contains a dot. */
+const COMMENT_RE = /[?&]lc=([\w.-]+)/;
+
+const isComment = (host: Element) => host.matches(COMMENT_HOST);
+
+function commentId(host: Element): string | null {
+  for (const a of host.querySelectorAll('a[href*="lc="]')) {
+    const id = COMMENT_RE.exec(a.getAttribute('href') ?? '')?.[1];
+    if (id) return id;
+  }
+  return null;
+}
 
 function videoLink(host: Element): { id: string; short: boolean } | null {
   for (const a of host.querySelectorAll('a[href]')) {
@@ -46,6 +69,10 @@ function videoLink(host: Element): { id: string; short: boolean } | null {
 }
 
 function readId(host: Element): string | null {
+  if (isComment(host)) {
+    const id = commentId(host);
+    return id ? `ytc:${id}` : null;
+  }
   const link = videoLink(host);
   return link ? `yt:${link.id}` : null;
 }
@@ -82,10 +109,30 @@ function readSnippet(host: Element): string {
   return readText(first(host, ['#description-text', '.metadata-snippet-text', '.metadata-snippet-container']));
 }
 
+function extractComment(host: Element): Item {
+  const author = readText(host.querySelector('#author-text'));
+  const text = readText(host.querySelector('#content-text'));
+  const id = commentId(host);
+  return {
+    id: id ? `ytc:${id}` : `h:${hash(`${author}|${text}`)}`,
+    site: 'youtube',
+    kind: 'comment',
+    author,
+    title: '',
+    text,
+    quoted: '',
+    cardTitle: '',
+    imageAlts: [],
+    imageUrls: [],
+    media: { hasPhoto: false, hasVideo: false, hasCard: false },
+  };
+}
+
 function extract(host: Element): Item {
+  if (isComment(host)) return extractComment(host);
   const link = videoLink(host);
-  const kind: ItemKind = link?.short ? 'short' : 'video';
-  const hasPhoto = !!host.querySelector(SEL.thumbnail);
+  const kind: ItemKind = link?.short || host.matches(SHORTS_HOSTS.join(',')) ? 'short' : 'video';
+  const hasPhoto = !!host.querySelector(`${SEL.thumbnail}, ${SEL.shortThumbnail}`);
   const media: MediaFlags = { hasPhoto, hasVideo: false, hasCard: false };
   const fields: Omit<Item, 'id'> = {
     site: 'youtube',

@@ -265,6 +265,10 @@
         font-size: 20px;
         margin: 0 0 16px;
       }
+      .shortsLockupViewModelHostEndpoint,
+      ytd-reel-item-renderer #thumbnail-wrap {
+        display: block;
+      }
       .shortsLockupViewModelHostThumbnailContainer {
         border-radius: 12px;
         overflow: hidden;
@@ -687,7 +691,7 @@
       }
 
       function reelItem(v) {
-        return `<ytd-rich-item-renderer is-slim-media><div id="content"><ytd-reel-item-renderer class="style-scope ytd-reel-shelf-renderer"><div id="dismissible" class="style-scope ytd-reel-item-renderer"><a class="yt-simple-endpoint style-scope ytd-reel-item-renderer" id="thumbnail-wrap" tabindex="-1" href="/shorts/${v.id}">${ytdThumbnail(v, `/shorts/${v.id}`)}</a><div id="details" class="style-scope ytd-reel-item-renderer" style="display:block"><h3 class="style-scope ytd-reel-item-renderer"><span id="video-title" class="style-scope ytd-reel-item-renderer" title="${esc(v.title)}">${esc(v.title)}</span></h3><span id="metadata-line" class="style-scope ytd-reel-item-renderer">${v.views} views</span></div></div></ytd-reel-item-renderer></div></ytd-rich-item-renderer>`;
+        return `<ytd-rich-item-renderer is-slim-media><div id="content"><ytd-reel-item-renderer class="style-scope ytd-reel-shelf-renderer"><div id="dismissible" class="style-scope ytd-reel-item-renderer"><div id="thumbnail-wrap" class="style-scope ytd-reel-item-renderer">${ytdThumbnail(v, `/shorts/${v.id}`)}</div><div id="details" class="style-scope ytd-reel-item-renderer" style="display:block"><h3 class="style-scope ytd-reel-item-renderer"><span id="video-title" class="style-scope ytd-reel-item-renderer" title="${esc(v.title)}">${esc(v.title)}</span></h3><span id="metadata-line" class="style-scope ytd-reel-item-renderer">${v.views} views</span></div></div></ytd-reel-item-renderer></div></ytd-rich-item-renderer>`;
       }
 
       function videoRenderer(v) {
