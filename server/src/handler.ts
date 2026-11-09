@@ -116,6 +116,31 @@ function tokensUsed(res: JevResponse, topics: number, images: number): number {
 }
 
 // ---------------------------------------------------------------------------
+// Global spend, cached per isolate
+// ---------------------------------------------------------------------------
+
+/** How long one isolate trusts its last read of the global counter. Overshoot is bounded by a few seconds of traffic. */
+export const GLOBAL_CACHE_MS = 10_000;
+
+const globalCache = { day: '', tokens: 0, readAt: -Infinity };
+
+/** Test hook: forget the cached global read. */
+export function resetGlobalCache(): void {
+  globalCache.day = '';
+  globalCache.tokens = 0;
+  globalCache.readAt = -Infinity;
+}
+
+async function globalSpendUsd(counter: Counter, day: string, now: number, config: Config): Promise<number> {
+  if (globalCache.day !== day || now - globalCache.readAt >= GLOBAL_CACHE_MS) {
+    globalCache.tokens = await counter.used(day);
+    globalCache.day = day;
+    globalCache.readAt = now;
+  }
+  return (globalCache.tokens * config.pricePerMTok) / 1_000_000;
+}
+
+// ---------------------------------------------------------------------------
 // Handler
 // ---------------------------------------------------------------------------
 
@@ -195,8 +220,11 @@ async function classify(request: Request, deps: Deps, entry: LogEntry): Promise<
   entry.images = images.length;
 
   // Allowance first (reject if already over), then the global ceiling.
+  // Only the caller's own counter is read per request; the global spend comes from a short-lived
+  // cache (see globalSpendUsd), so every request doesn't queue behind one shared counter.
   const install = counters.install(req.install);
-  const used = await install.used(day);
+  const globalCounter = counters.global();
+  const [used, spent] = await Promise.all([install.used(day), globalSpendUsd(globalCounter, day, now, config)]);
   const quota = (u: number): Quota => ({ used: u, limit: config.installDailyTokens, resetAt });
   if (used >= config.installDailyTokens) {
     entry.limit = 'install';
@@ -204,8 +232,6 @@ async function classify(request: Request, deps: Deps, entry: LogEntry): Promise<
     if (config.upgradeUrl) body.upgradeUrl = config.upgradeUrl;
     return json(request, body, 429);
   }
-  const globalCounter = counters.global();
-  const spent = ((await globalCounter.used(day)) * config.pricePerMTok) / 1_000_000;
   if (spent >= config.globalDailyUsd) {
     entry.limit = 'global';
     return json(request, { error: 'busy' }, 503);
@@ -240,11 +266,12 @@ async function classify(request: Request, deps: Deps, entry: LogEntry): Promise<
   // Meter what Jev actually reported.
   const tokens = tokensUsed(outcome.response, presets.length, outcome.askedImages ? images.length : 0);
   entry.tokens = tokens;
-  const afterInstall = install.add(day, tokens);
-  const afterGlobal = globalCounter.add(day, tokens);
-  if (deps.waitUntil) deps.waitUntil(afterGlobal.catch(() => undefined));
-  else await afterGlobal.catch(() => undefined);
+  // Counters are updated after the response is sent; the quota returned is computed locally.
+  const writes = Promise.all([install.add(day, tokens), globalCounter.add(day, tokens)]).catch(() => undefined);
+  if (deps.waitUntil) deps.waitUntil(writes);
+  else await writes;
+  globalCache.tokens += tokens;
 
   const scores = Object.fromEntries(presets.map((p, i) => [p.id, scoreList[i]!]));
-  return json(request, { scores, quota: quota(await afterInstall), images: outcome.askedImages });
+  return json(request, { scores, quota: quota(used + tokens), images: outcome.askedImages });
 }

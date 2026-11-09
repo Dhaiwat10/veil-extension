@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryCounter, nextUtcMidnight, utcDay, bump, usedOn } from '../src/counter';
-import { handle, configFromEnv, type Config, type Deps, type LogEntry } from '../src/handler';
+import { handle, configFromEnv, resetGlobalCache, type Config, type Deps, type LogEntry } from '../src/handler';
 import { MAX_IMAGE_BYTES } from '../src/validate';
 import type { JevRequest } from '../../src/types';
 
@@ -97,7 +97,10 @@ async function send(deps: Deps, payload: unknown, headers?: Record<string, strin
   return { status: res.status, json: (await res.json()) as Record<string, any>, headers: res.headers };
 }
 
-beforeEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  vi.unstubAllGlobals();
+  resetGlobalCache();
+});
 afterEach(() => vi.unstubAllGlobals());
 
 // ---------------------------------------------------------------------------
@@ -276,6 +279,18 @@ describe('global spend ceiling', () => {
     await send(deps, body());
     await send(deps, body({ install: '6f1c2a1e-1111-4222-8333-000000000001' }));
     expect(await global.used(utcDay(NOON))).toBe(1400);
+  });
+
+  it('reads the shared global counter at most once per cache window, not on every request', async () => {
+    stubJev({ tokens: 700 });
+    const { deps, global, setNow } = setup();
+    const read = vi.spyOn(global, 'used');
+    await send(deps, body());
+    await send(deps, body({ install: '6f1c2a1e-1111-4222-8333-000000000001' }));
+    expect(read).toHaveBeenCalledTimes(1);
+    setNow(NOON + 11_000);
+    await send(deps, body());
+    expect(read).toHaveBeenCalledTimes(2);
   });
 });
 
