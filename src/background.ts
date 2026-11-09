@@ -1,13 +1,16 @@
-// Service worker: owns the API key, talks to Jev, caches scores, counts hidden posts.
+// Service worker: talks to Jev (own key) or our server (no key), caches scores, counts hidden posts.
 // MV3 workers sleep and restart at will, so all state is either cheap to lose or mirrored
 // to chrome.storage.session.
 
 import { BadResponseError, buildRequest, decideAll, parseResponses, type Scored } from './classifier';
+import { SERVER_URL } from './config';
 import { loadImageAssets } from './images';
 import { JevError, callJevWithRetry, type CallResult } from './jev';
-import { activePresets } from './presets';
-import { anyEnabled, isActive, readApiKey, readPublic, today } from './storage';
+import { activeTopics, type ActiveTopic } from './presets';
+import { QuotaError, callServerWithRetry } from './server';
+import { anyEnabled, isActive, quotaExhausted, readApiKey, readInstallId, readPublic, today } from './storage';
 import type {
+  ClassifierInput,
   ClassifyResponse,
   FailureReason,
   Item,
@@ -17,8 +20,11 @@ import type {
   LocalStore,
   Message,
   Preset,
+  Quota,
+  QuotaState,
   ResponseFor,
   Scores,
+  ServerClassifyRequest,
   Settings,
   Verdict,
 } from './types';
@@ -115,13 +121,15 @@ function storeScores(key: string, scores: Scores): void {
 // Settings
 // ---------------------------------------------------------------------------
 
-let state: Promise<Pick<LocalStore, 'settings' | 'keyStatus'>> = readPublic(['settings', 'keyStatus']);
+type WorkerState = Pick<LocalStore, 'settings' | 'keyStatus' | 'quota'>;
+const readState = () => readPublic(['settings', 'keyStatus', 'quota']);
+let state: Promise<WorkerState> = readState();
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  if (changes.settings || changes.keyStatus) {
-    state = readPublic(['settings', 'keyStatus']);
-    void state.then(({ settings, keyStatus }) => refreshBadge(settings, keyStatus));
+  if (changes.settings || changes.keyStatus || changes.quota) {
+    state = readState();
+    void state.then(refreshBadge);
   }
   if (changes.apiKey) {
     const key = typeof changes.apiKey.newValue === 'string' ? changes.apiKey.newValue.trim() : '';
@@ -130,20 +138,23 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 // ---------------------------------------------------------------------------
-// Jev calls
+// Classification: own key → Jev directly; no key → our server, under a free daily limit.
 // ---------------------------------------------------------------------------
 
 function call(body: JevRequest, apiKey: string, images: boolean): Promise<CallResult> {
   return limiter.run(() => callJevWithRetry(body, { apiKey, images, onThrottle: () => limiter.throttle() }));
 }
 
-/** One Jev request covering every preset passed in; returns scores in the same order. */
-async function fetchScores(presets: Preset[], item: Item, scanImages: boolean, apiKey: string): Promise<Scores[]> {
+/** One request covering every topic passed in; returns scores in the same order. */
+async function fetchScores(topics: ActiveTopic[], item: Item, scanImages: boolean, apiKey: string): Promise<Scores[]> {
   let assets: JevImageAsset[] = [];
   if (scanImages && item.imageUrls.length && (item.media.hasPhoto || item.media.hasVideo)) {
     assets = await loadImageAssets(item.imageUrls);
   }
+  return apiKey ? fetchDirect(topics.map((t) => t.preset), item, assets, apiKey) : fetchFromServer(topics, item, assets);
+}
 
+async function fetchDirect(presets: Preset[], item: Item, assets: JevImageAsset[], apiKey: string): Promise<Scores[]> {
   if (assets.length) {
     try {
       const { response } = await call(buildRequest(presets, item, assets), apiKey, true);
@@ -159,18 +170,80 @@ async function fetchScores(presets: Preset[], item: Item, scanImages: boolean, a
   return parseResponses(response, presets, false);
 }
 
+let installId: Promise<string> | undefined;
+
+/** The server builds the Jev request from the labels; it answers scores keyed by preset id. */
+async function fetchFromServer(topics: ActiveTopic[], item: Item, assets: JevImageAsset[]): Promise<Scores[]> {
+  const { quota } = await state;
+  // At the daily limit nothing is sent until it resets; posts stay blurred.
+  if (quotaExhausted(quota)) throw new QuotaError(quota, quota.upgradeUrl);
+
+  installId ??= readInstallId();
+  const post: ClassifierInput = {
+    kind: item.kind,
+    author: item.author,
+    title: item.title,
+    text: item.text,
+    quoted: item.quoted,
+    cardTitle: item.cardTitle,
+    imageAlts: item.imageAlts,
+  };
+  const body: ServerClassifyRequest = { install: await installId, post, topics: topics.map((t) => t.label) };
+  if (assets.length) body.images = assets;
+
+  try {
+    const { response } = await limiter.run(() => callServerWithRetry(SERVER_URL, body, { onThrottle: () => limiter.throttle() }));
+    void noteQuota(response.quota, false);
+    return topics.map(({ preset }) => {
+      const scores = response.scores[preset.id];
+      if (!scores || typeof scores.spoiler !== 'number' || typeof scores.aboutTopic !== 'number') {
+        throw new BadResponseError('Server response is missing a topic');
+      }
+      return scores;
+    });
+  } catch (err) {
+    if (err instanceof QuotaError) void noteQuota(err.quota, true, err.upgradeUrl);
+    throw err;
+  }
+}
+
+/**
+ * Mirrors the server's quota into storage, where the popup, badge and content scripts read it.
+ * Written only when something they show changes (exhausted, or a new day), not on every post.
+ */
+async function noteQuota(quota: Quota, exhausted: boolean, upgradeUrl?: string): Promise<void> {
+  const current = (await state).quota;
+  if (current.exhausted === exhausted && current.resetAt === quota.resetAt) return;
+  const next: QuotaState = { ...quota, exhausted };
+  if (upgradeUrl) next.upgradeUrl = upgradeUrl;
+  state = state.then((s) => ({ ...s, quota: next }));
+  await chrome.storage.local.set({ quota: next });
+  if (exhausted) void chrome.alarms.create(QUOTA_ALARM, { when: quota.resetAt + 1000 });
+}
+
+const QUOTA_ALARM = 'quota-reset';
+
+// At reset the stored state flips back, so the badge, popup and pages update without a new call.
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name !== QUOTA_ALARM) return;
+  void readPublic(['quota']).then(({ quota }) => {
+    if (!quota.exhausted) return chrome.storage.local.set({ quota: { ...quota, exhausted: false } });
+  });
+});
+
 /**
  * Scores per muted topic. Cached per topic, so toggling a topic or adding a new one only asks Jev
  * about the topics it hasn't seen for this post, all in one request.
  */
-async function getScores(presets: Preset[], item: Item, settings: Settings, apiKey: string): Promise<Scored[]> {
+async function getScores(topics: ActiveTopic[], item: Item, settings: Settings, apiKey: string): Promise<Scored[]> {
+  const presets = topics.map((t) => t.preset);
   const keys = presets.map((p) => scoreKey(p, item.id, settings.scanImages));
   const cached = await Promise.all(keys.map((k) => cachedScores(k)));
   const found: Array<Scores | Promise<Scores> | undefined> = keys.map((k, i) => cached[i] ?? inflight.get(k));
 
   const missing = presets.map((_, i) => i).filter((i) => !found[i]);
   if (missing.length) {
-    const batch = fetchScores(missing.map((i) => presets[i]!), item, settings.scanImages, apiKey);
+    const batch = fetchScores(missing.map((i) => topics[i]!), item, settings.scanImages, apiKey);
     missing.forEach((i, j) => {
       const key = keys[i]!;
       const pending = batch.then((all) => {
@@ -197,20 +270,20 @@ async function classify(item: Item): Promise<ClassifyResponse> {
   await sessionReady;
   const revealed = reveals.has(item.id);
   const { settings, keyStatus } = await state;
-  const apiKey = await readApiKey();
-  if (!isActive(settings, keyStatus) || !apiKey) {
+  if (!isActive(settings, keyStatus)) {
     return { verdict: { kind: 'error', reason: 'inactive' }, revealed };
   }
+  const apiKey = await readApiKey();
 
-  const presets = activePresets(settings.mutes);
+  const topics = activeTopics(settings.mutes);
   let verdict: Verdict;
   try {
-    const scored = await getScores(presets, item, settings, apiKey);
+    const scored = await getScores(topics, item, settings, apiKey);
     verdict = decideAll(scored, item.media, settings.sensitivity);
   } catch (err) {
     const reason = failureReason(err);
-    if (reason === 'auth') void markRejected(apiKey);
-    console.warn(`[nsa] classify failed (${reason})`);
+    if (reason === 'auth' && apiKey) void markRejected(apiKey);
+    if (reason !== 'quota') console.warn(`[nsa] classify failed (${reason})`);
     verdict = { kind: 'error', reason };
   }
 
@@ -290,18 +363,22 @@ async function verifyKey(key: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Toolbar badge: a quiet dot when the extension is on but has no usable key.
+// Toolbar badge: a quiet dot when the extension is on but cannot classify new posts:
+// an own key that was rejected (red), or, without a key, today's free limit reached (accent).
 // ---------------------------------------------------------------------------
 
-function refreshBadge(settings: Settings, keyStatus: KeyStatus): void {
-  const needsKey = anyEnabled(settings) && (keyStatus === 'unset' || keyStatus === 'rejected');
-  void chrome.action.setBadgeText({ text: needsKey ? ' ' : '' });
-  if (needsKey) void chrome.action.setBadgeBackgroundColor({ color: keyStatus === 'rejected' ? '#eb5757' : '#7c83fd' });
+function refreshBadge({ settings, keyStatus, quota }: WorkerState): void {
+  const on = anyEnabled(settings);
+  const rejected = on && keyStatus === 'rejected';
+  const limited = on && keyStatus === 'unset' && quotaExhausted(quota);
+  void chrome.action.setBadgeText({ text: rejected || limited ? ' ' : '' });
+  if (rejected || limited) void chrome.action.setBadgeBackgroundColor({ color: rejected ? '#eb5757' : '#7c83fd' });
 }
 
 async function init(): Promise<void> {
-  const { settings, keyStatus } = await state;
-  refreshBadge(settings, keyStatus);
+  const current = await state;
+  const { keyStatus } = current;
+  refreshBadge(current);
   // A verification interrupted by the worker going to sleep is resumed here.
   if (keyStatus === 'checking') void verifyKey(await readApiKey());
 }

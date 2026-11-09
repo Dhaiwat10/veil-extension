@@ -39,6 +39,6 @@
       "run_at": "document_start"
     }
   ],
-  "permissions": ["storage"],
+  "permissions": ["storage", "alarms"],
   "host_permissions": ["https://api.typesafe.ai/*", "https://pbs.twimg.com/*", "https://i.ytimg.com/*"]
 }

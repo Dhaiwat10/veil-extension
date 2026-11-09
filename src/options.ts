@@ -1,5 +1,6 @@
 // Options page. Everything autosaves; the service worker verifies the key whenever it changes
-// and reports back through `keyStatus`, which drives the status dot.
+// and reports back through `keyStatus`, which drives the status dot. The key is optional: without
+// one, posts are classified by our server under a free daily limit, and no dot is shown.
 
 import { readApiKey, readPublic, updateSettings } from './storage';
 import { SENSITIVITIES, type KeyStatus, type Sensitivity } from './types';
@@ -26,6 +27,7 @@ const STATUS_LABEL: Record<KeyStatus, string> = {
 };
 
 function renderStatus(status: KeyStatus): void {
+  keyStatus.hidden = !keyInput.value.trim();
   keyStatus.dataset.status = status;
   keyStatus.setAttribute('aria-label', STATUS_LABEL[status]);
   keyStatus.title = STATUS_LABEL[status];
@@ -49,6 +51,7 @@ async function saveKey(): Promise<void> {
 }
 
 keyInput.addEventListener('input', () => {
+  if (!keyInput.value.trim()) keyStatus.hidden = true;
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => void saveKey(), 600);
 });
@@ -126,7 +129,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     void readPublic(['settings']).then(({ settings }) => {
       renderSensitivity(settings.sensitivity);
       scanImages.setAttribute('aria-checked', String(settings.scanImages));
-        });
+    });
   }
 });
 

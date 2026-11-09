@@ -149,10 +149,11 @@ function render({ settings, keyStatus, stats }: Pick<LocalStore, 'settings' | 'k
   renderList();
   renderMaster(settings.enabled);
   count.textContent = new Intl.NumberFormat().format(stats.hidden);
-  const needsKey = keyStatus === 'unset' || keyStatus === 'rejected';
-  keyDot.hidden = !needsKey;
+  // Only an own key that was rejected needs attention; no key at all is the normal free mode.
+  const rejected = keyStatus === 'rejected';
+  keyDot.hidden = !rejected;
   keyDot.dataset.status = keyStatus satisfies KeyStatus;
-  $<HTMLButtonElement>('settings').title = needsKey ? 'Add your API key' : 'Settings';
+  $<HTMLButtonElement>('settings').title = rejected ? 'Your API key was rejected' : 'Settings';
 }
 
 async function refresh(): Promise<void> {

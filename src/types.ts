@@ -70,7 +70,8 @@ export type Verdict =
   | { kind: 'clear' }
   | { kind: 'error'; reason: FailureReason };
 
-export type FailureReason = 'inactive' | 'auth' | 'rate_limit' | 'timeout' | 'network' | 'bad_request' | 'bad_response' | 'unknown';
+/** `quota`: today's free allowance on our server is used up (no own key set). */
+export type FailureReason = 'inactive' | 'auth' | 'quota' | 'rate_limit' | 'timeout' | 'network' | 'bad_request' | 'bad_response' | 'unknown';
 
 /** A question we ask Jev, minus the wire-level `type`. */
 export interface NoulSpec {
@@ -213,12 +214,26 @@ export interface DailyStats {
   hidden: number;
 }
 
-/** Shape of chrome.storage.local. `apiKey` is only ever read by the service worker and options page. */
+/** The free allowance as last reported by our server. `exhausted` until `resetAt` passes. */
+export interface QuotaState extends Quota {
+  exhausted: boolean;
+  /** "Get the full version" page sent by the server; overrides the built-in one. */
+  upgradeUrl?: string;
+}
+
+/**
+ * Shape of chrome.storage.local. `apiKey` is only ever read by the service worker and options page;
+ * `installId` only by the service worker.
+ */
 export interface LocalStore {
   settings: Settings;
   apiKey: string;
+  installId: string;
   keyStatus: KeyStatus;
   stats: DailyStats;
+  quota: QuotaState;
+  /** `resetAt` of the quota period whose page note was already shown, so it shows once per day. */
+  quotaNoteFor: number;
 }
 
 // ---------------------------------------------------------------------------

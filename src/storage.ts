@@ -1,7 +1,7 @@
 // Typed access to chrome.storage.local. Defaults live here so every context agrees on them.
 
 import { DEFAULT_MUTES, topicItem } from './presets';
-import type { DailyStats, KeyStatus, LocalStore, MuteItem, Settings } from './types';
+import type { DailyStats, KeyStatus, LocalStore, MuteItem, QuotaState, Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = { enabled: true, sensitivity: 'balanced', scanImages: true, mutes: [...DEFAULT_MUTES] };
 
@@ -10,7 +10,7 @@ export function today(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-type PublicKey = Exclude<keyof LocalStore, 'apiKey'>;
+type PublicKey = Exclude<keyof LocalStore, 'apiKey' | 'installId'>;
 
 /** Reads non-secret keys with defaults applied. */
 export async function readPublic<K extends PublicKey>(keys: readonly K[]): Promise<Pick<LocalStore, K>> {
@@ -38,7 +38,21 @@ function withDefault(key: PublicKey, value: unknown): unknown {
       const stats = value as DailyStats | undefined;
       return stats && stats.day === today() ? stats : { day: today(), hidden: 0 };
     }
+    case 'quota': {
+      const q = value as QuotaState | undefined;
+      if (!q || typeof q.resetAt !== 'number') return NO_QUOTA;
+      return { ...q, exhausted: quotaExhausted(q) } satisfies QuotaState;
+    }
+    case 'quotaNoteFor':
+      return typeof value === 'number' ? value : 0;
   }
+}
+
+const NO_QUOTA: QuotaState = { used: 0, limit: 0, resetAt: 0, exhausted: false };
+
+/** True while the server's daily limit applies; false once its reset time has passed. */
+export function quotaExhausted(q: Pick<QuotaState, 'exhausted' | 'resetAt'>, now = Date.now()): boolean {
+  return q.exhausted && now < q.resetAt;
 }
 
 export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
@@ -52,6 +66,17 @@ export async function updateSettings(patch: Partial<Settings>): Promise<Settings
 export async function readApiKey(): Promise<string> {
   const { apiKey } = (await chrome.storage.local.get('apiKey')) as Partial<LocalStore>;
   return typeof apiKey === 'string' ? apiKey.trim() : '';
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Service worker only. A random UUID created on first use; it identifies this install's daily allowance. */
+export async function readInstallId(): Promise<string> {
+  const { installId } = (await chrome.storage.local.get('installId')) as Partial<LocalStore>;
+  if (typeof installId === 'string' && UUID.test(installId)) return installId;
+  const id = crypto.randomUUID();
+  await chrome.storage.local.set({ installId: id });
+  return id;
 }
 
 /**
@@ -75,7 +100,10 @@ export function anyEnabled(settings: Settings): boolean {
   return settings.enabled && settings.mutes.some((m) => m.enabled);
 }
 
-/** True when the extension should do anything at all in the feed. */
+/**
+ * True when the extension should do anything at all in the feed. No key is needed (our server
+ * classifies then); only an own key that TypeSafe rejected switches it off.
+ */
 export function isActive(settings: Settings, keyStatus: KeyStatus): boolean {
-  return anyEnabled(settings) && keyStatus !== 'unset' && keyStatus !== 'rejected';
+  return anyEnabled(settings) && keyStatus !== 'rejected';
 }

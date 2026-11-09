@@ -77,6 +77,10 @@
         box-shadow: 0 0 0 3px var(--accent-soft);
       }
 
+      .status-dot[hidden] {
+        display: none;
+      }
+
       .field input {
         flex: 1;
         min-width: 0;
@@ -214,8 +218,8 @@
         <div class="setting">
           <label class="setting-label" for="key">API key</label>
           <div class="field">
-            <span class="status-dot" id="key-status" data-status="unset" role="img" aria-label="Not set"></span>
-            <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="TypeSafe key" />
+            <span class="status-dot" id="key-status" data-status="unset" role="img" aria-label="Not set" hidden></span>
+            <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Your own TypeSafe key (optional)" />
             <button class="icon-btn" id="reveal-key" type="button" aria-label="Show key" aria-pressed="false">
               <svg class="when-hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" />

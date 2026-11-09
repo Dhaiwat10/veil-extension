@@ -7,20 +7,32 @@
 //   npm run eval -- --generic "GTA 6"              # the spoiler preset the extension uses for any typed title
 //                                                  # (without --generic: the original hand-tuned GTA preset, as a baseline)
 //   npm run eval -- --file eval/spoilers-film.jsonl --generic "Dune: Part Three"
+//   npm run eval -- --server http://localhost:8787    # through our server (server/, `npm run dev` there)
+//                                                  # instead of calling Jev directly; implies --generic
 //
 // A line with `title` is a YouTube video listing ({ title, channel?, text? }); otherwise a tweet ({ text }).
 
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { buildRequest, isHidden, parseResponse } from '../src/classifier';
 import { JevError, callJevWithRetry } from '../src/jev';
 import { gta6 } from '../src/presets/gta6';
-import { genericSpoilerPreset } from '../src/presets';
+import { genericSpoilerPreset, presetForLabel } from '../src/presets';
+import { callServerWithRetry } from '../src/server';
 import { SENSITIVITIES, type ClassifierInput, type Scores, type Sensitivity } from '../src/types';
 
+const serverAt = process.argv.indexOf('--server');
+const serverUrl = serverAt >= 0 ? process.argv[serverAt + 1] : undefined;
 const genericAt = process.argv.indexOf('--generic');
-const preset = genericAt >= 0 ? genericSpoilerPreset(process.argv[genericAt + 1] ?? 'GTA 6') : gta6;
+const title = genericAt >= 0 ? (process.argv[genericAt + 1] ?? 'GTA 6') : 'GTA 6';
+// The server only knows presets it can build from a label, so --server always uses the generic preset.
+const preset = genericAt >= 0 || serverUrl ? genericSpoilerPreset(title) : gta6;
+/** What a user would type for this preset; the server rebuilds the preset from it. */
+const label = `${title} spoilers`;
+/** One install per run, so the server's daily allowance starts fresh. */
+const evalInstall = randomUUID();
 
 type Label = 'spoiler' | 'on_topic_safe' | 'unrelated';
 interface Line {
@@ -34,6 +46,8 @@ interface Result {
   line: Line;
   scores?: Scores;
   latencyMs?: number;
+  /** Jev input tokens (direct) or the install's running total after this post (server). */
+  tokens?: number;
   error?: string;
 }
 
@@ -97,10 +111,18 @@ function inputFor(line: Line): ClassifierInput {
 const display = (line: Line) => (line.title !== undefined ? `▶ ${line.title}` : (line.text ?? ''));
 
 async function classifyLine(line: Line, apiKey: string): Promise<Result> {
-  const body = buildRequest(preset, inputFor(line));
   try {
+    if (serverUrl) {
+      const { response, latencyMs } = await callServerWithRetry(serverUrl, { install: evalInstall, post: inputFor(line), topics: [label] });
+      const scores = response.scores[preset.id];
+      if (!scores) throw new Error(`server returned no scores for ${preset.id}`);
+      return { line, scores, latencyMs, tokens: response.quota.used };
+    }
+    const body = buildRequest(preset, inputFor(line));
     const { response, latencyMs } = await callJevWithRetry(body, { apiKey });
-    return { line, scores: parseResponse(response, preset, false), latencyMs };
+    const result: Result = { line, scores: parseResponse(response, preset, false), latencyMs };
+    if (response.usage) result.tokens = response.usage.input_tokens;
+    return result;
   } catch (err) {
     if (err instanceof JevError && err.reason === 'auth') throw err;
     return { line, error: err instanceof Error ? err.message : String(err) };
@@ -141,7 +163,8 @@ function report(results: Result[], file: string): void {
   const failed = results.filter((r) => r.error);
   const short = (s: string, n = 72) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-  console.log(`\nNo Spoilers Ahead eval · ${file} · preset ${preset.id}@${preset.version} · ${ok.length}/${results.length} classified\n`);
+  const via = serverUrl ? `via server ${serverUrl}` : 'direct to Jev';
+  console.log(`\nNo Spoilers Ahead eval · ${file} · preset ${preset.id}@${preset.version} · ${via} · ${ok.length}/${results.length} classified\n`);
 
   // Hide decision per sensitivity. Positive = labelled spoiler.
   console.log('sensitivity  threshold  recall   precision  hidden  misses  false alarms');
@@ -185,6 +208,15 @@ function report(results: Result[], file: string): void {
   console.log(
     `\nLatency over ${lat.length} requests: p50 ${percentile(lat, 50).toFixed(0)} ms · p95 ${percentile(lat, 95).toFixed(0)} ms · max ${(lat.at(-1) ?? NaN).toFixed(0)} ms`,
   );
+  const tokens = ok.flatMap((r) => (r.tokens === undefined ? [] : [r.tokens]));
+  if (tokens.length) {
+    const total = serverUrl ? Math.max(...tokens) : tokens.reduce((a, b) => a + b, 0);
+    console.log(`Jev input tokens: ${total} total · ${(total / ok.length).toFixed(0)} per post${serverUrl ? ' (from the server quota)' : ''}`);
+  }
+  if (process.argv.includes('--scores')) {
+    console.log('\nScores (spoiler / about_topic) per line:');
+    for (const r of ok) console.log(`  ${f2(r.scores.spoiler)} ${f2(r.scores.aboutTopic)}  ${short(display(r.line), 60)}`);
+  }
 
   if (failed.length) {
     console.log(`\nFailed (${failed.length}):`);
@@ -197,8 +229,12 @@ function report(results: Result[], file: string): void {
 
 async function main(): Promise<number> {
   loadEnv(path.join(root, '.env'));
-  const apiKey = process.env.TYPESAFE_API_KEY?.trim();
-  if (!apiKey) {
+  if (serverUrl && presetForLabel(label).id !== preset.id) {
+    console.error(`"${label}" does not select ${preset.id}`);
+    return 2;
+  }
+  const apiKey = serverUrl ? '' : process.env.TYPESAFE_API_KEY?.trim();
+  if (!serverUrl && !apiKey) {
     console.error('TYPESAFE_API_KEY is not set. Copy .env.example to .env and paste your TypeSafe key.');
     return 2;
   }
@@ -210,7 +246,7 @@ async function main(): Promise<number> {
 
   let results: Result[];
   try {
-    results = await runAll(lines, apiKey, concurrency);
+    results = await runAll(lines, apiKey ?? '', concurrency);
   } catch (err) {
     if (err instanceof JevError && err.reason === 'auth') {
       console.error('\nThe API rejected the key (401). Check TYPESAFE_API_KEY in .env.');
