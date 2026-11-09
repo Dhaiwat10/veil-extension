@@ -3,8 +3,8 @@
 //
 // Minimally invasive by design: it never removes, moves or resizes anything of the site's. It sets
 // `data-nsa*` attributes on post hosts and inserts at most one <button> per post; the site's CSS
-// turns those attributes into blur. The only other addition is one short note per day when the
-// free daily limit keeps new posts blurred (core/note.ts). CSS hides first, so there is no flash before this script runs;
+// turns those attributes into blur. The only other addition is one short note, shown on each page
+// load while the free daily limit keeps new posts blurred, until closed (core/note.ts). CSS hides first, so there is no flash before this script runs;
 // if the script dies, it fails open by switching the whole thing off.
 
 import type { RegionKind, SiteAdapter } from '../adapters/types';
@@ -236,31 +236,46 @@ export function start(adapter: SiteAdapter): void {
   );
 
   // -------------------------------------------------------------------------
-  // Daily limit note: once per quota period (across tabs), the first time a post stays blurred for it
+  // Daily limit note: on every page load while the limit keeps posts blurred, until closed
   // -------------------------------------------------------------------------
 
-  let noteTried = false;
+  /** Closed by the user on this page load; a refresh shows it again while the limit lasts. */
+  let noteClosed = false;
+  let noteShowing = false;
   let removeNote: (() => void) | null = null;
 
   async function quotaNote(host: HTMLElement): Promise<void> {
-    if (noteTried || dead) return;
-    noteTried = true;
+    if (noteShowing || noteClosed || dead || !active) return;
+    noteShowing = true;
     try {
-      const { quota, quotaNoteFor } = await readPublic(['quota', 'quotaNoteFor']);
-      if (!quota.exhausted || quotaNoteFor === quota.resetAt) return;
-      await chrome.storage.local.set({ quotaNoteFor: quota.resetAt });
-      if (dead) return;
+      const { quota } = await readPublic(['quota']);
+      if (!quota.exhausted || dead || !active) {
+        noteShowing = false;
+        return;
+      }
       const bg = host.isConnected ? adapter.theme(host).bg : '';
       const dark = isDarkColor(bg) ?? matchMedia('(prefers-color-scheme: dark)').matches;
-      removeNote = showQuotaNote(dark);
+      removeNote = showQuotaNote(dark, () => {
+        noteClosed = true;
+        noteShowing = false;
+        removeNote = null;
+      });
     } catch {
-      // context gone; nothing to show
+      noteShowing = false; // context gone; nothing to show
     }
+  }
+
+  /** Takes the note down when it no longer applies (Veil switched off, limit reset). */
+  function hideQuotaNote(): void {
+    removeNote?.();
+    removeNote = null;
+    noteShowing = false;
   }
 
   /** At reset, posts that failed for the limit are asked about again as soon as they are near the viewport. */
   function onQuotaReset(): void {
-    noteTried = false;
+    hideQuotaNote();
+    noteClosed = false;
     for (const host of allHosts()) {
       const id = host.getAttribute(ATTR.id);
       if (id && failures.has(id)) intersection.unobserve(host); // observe() again below re-reports it
@@ -530,6 +545,7 @@ export function start(adapter: SiteAdapter): void {
     } else {
       root.setAttribute(ATTR.off, '');
       setAttr(root, ATTR.hover, null);
+      hideQuotaNote();
     }
   }
 

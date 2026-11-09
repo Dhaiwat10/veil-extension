@@ -232,8 +232,6 @@ export interface LocalStore {
   keyStatus: KeyStatus;
   stats: DailyStats;
   quota: QuotaState;
-  /** `resetAt` of the quota period whose page note was already shown, so it shows once per day. */
-  quotaNoteFor: number;
 }
 
 // ---------------------------------------------------------------------------

@@ -321,17 +321,23 @@
         };
         const RANDOM = [{ kind: 'clear' }, { kind: 'spoiler' }, { kind: 'clear' }, { kind: 'media', blur: { photo: true, video: false, card: false } }];
 
+        // ?limit starts the page with today's free limit already used up, like refreshing X after the cap.
+        const startAtLimit = new URLSearchParams(location.search).has('limit');
+        const now = new Date();
         const store = {
           settings: { sensitivity: 'balanced', scanImages: true, mutes: [{ id: 'gta6', kind: 'gta6', label: 'GTA 6 spoilers', enabled: true }] },
           keyStatus: 'verified',
           stats: { day: '', hidden: 0 },
+          ...(startAtLimit
+            ? { quota: { used: 1_100_400, limit: 1_100_000, resetAt: Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1), exhausted: true } }
+            : {}),
         };
         const listeners = new Set();
         const reveals = new Set();
         const stats = { requests: 0, log: [] };
         // "Daily limit" in the rig: the worker answers every new post with error reason 'quota',
         // the way it does once our server's free allowance is used up.
-        const quotaMode = { on: false };
+        const quotaMode = { on: startAtLimit };
 
         const pick = (keys) => {
           const list = keys == null ? Object.keys(store) : Array.isArray(keys) ? keys : [keys];
@@ -414,6 +420,7 @@
       </div>
       <div class="seg">
         <button id="quota" aria-pressed="false">Daily limit</button>
+        <script>if (new URLSearchParams(location.search).has("limit")) document.getElementById("quota").setAttribute("aria-pressed", "true");</script>
       </div>
       <b>DOM</b>
       <div class="seg">
@@ -542,7 +549,7 @@
       // Replaces every node, like X re-rendering the list: cached verdicts must re-apply with no flash.
       document.getElementById('rerender').addEventListener('click', render);
       // Daily limit: new posts stay blurred (error 'quota'), already-checked posts keep their verdicts,
-      // and the page note shows once. Switching it off is a reset: failed posts are asked again.
+      // and the page note shows until closed. Switching it off is a reset: failed posts are asked again.
       document.getElementById('quota').addEventListener('click', (e) => {
         const { quotaMode } = window.__fixture;
         quotaMode.on = !quotaMode.on;
@@ -551,7 +558,6 @@
         const resetAt = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
         window.__fixture.mock.storage.local.set({
           quota: { used: quotaMode.on ? 1_100_400 : 0, limit: 1_100_000, resetAt, exhausted: quotaMode.on },
-          ...(quotaMode.on ? { quotaNoteFor: 0 } : {}),
         });
       });
     </script>
