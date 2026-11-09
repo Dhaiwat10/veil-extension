@@ -37,8 +37,8 @@ export interface Deps {
 /** Counts, status and latency only. */
 export type LogEntry = Record<string, string | number | boolean>;
 
-/** Used only if Jev's response has no `usage`: measured ~1,000 tokens per text post, +~220 per extra topic. */
-const ESTIMATE = { base: 1000, perTopic: 220, perImage: 1500 } as const;
+/** Used only if Jev's response has no `usage`. Measured: ~1,000 tokens per text post, +~220 per extra topic, +~670 for the first 480×360 image (incl. the image question), +~480 per further image. */
+const ESTIMATE = { base: 1000, perTopic: 220, perImage: 700 } as const;
 
 const num = (v: string | undefined, fallback: number) => {
   const n = Number(v);
