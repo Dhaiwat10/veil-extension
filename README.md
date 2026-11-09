@@ -46,7 +46,7 @@ It is built to stay out of the way. It never removes, collapses, reorders or res
   When images were scanned and judged safe, photos and YouTube thumbnails are shown; on-topic video on X stays blurred, because a poster frame says little about the rest of the clip. A video title that promises story ("ending explained", "every death ranked") counts as a spoiler and is hidden, not just thumbnail-blurred.
 - **Sensitivity** maps to the spoiler threshold: Relaxed 0.6, Balanced 0.3 (default), Strict 0.15.
 - **The topic is data.** Questions, criteria and thresholds live in [`src/presets/gta6.ts`](src/presets/gta6.ts).
-- **Mute anything.** The popup's **Muted content** list holds GTA 6 spoilers plus any topics you add ("AI", "crypto"), each with its own toggle. Every post about an enabled topic is blurred. All enabled items are asked about in one Jev request per post, and scores are cached per item, so toggling is instant. Built by [`src/presets/index.ts`](src/presets/index.ts).
+- **Mute anything.** The popup's **Muted content** list takes plain text. "AI" or "crypto" hides every post about it; "Dune spoilers", "spoilers for Severance" or "World Cup final spoilers" hides only spoilers (story, deaths, endings, results) and leaves hype, trailers and reviews visible. GTA 6 spoilers is just the default entry, not a special case: every title gets the same spoiler preset, generalised from the original hand-tuned GTA one, which it matches or beats on both GTA eval sets (`npm run eval -- --generic "GTA 6"`). All enabled items are asked about in one Jev request per post. Built by [`src/presets/index.ts`](src/presets/index.ts).
 
 ## Setup
 

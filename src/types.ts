@@ -149,15 +149,19 @@ export interface JevResponse {
 
 /** One row in the popup's muted list. */
 export interface MuteItem {
-  /** Stable id: `gta6` for the built-in spoiler preset, `topic:<lowercased label>` for free text. */
+  /**
+   * The id of the preset this label selects (`spoilers:dune`, `topic:ai`), so wordings
+   * that mean the same thing ("GTA 6 spoilers", "spoilers for gta vi") count as duplicates.
+   */
   id: string;
-  kind: 'gta6' | 'topic';
-  /** What the user typed (or "GTA 6 spoilers"). */
+  /** Exactly what the user typed. "X spoilers" hides spoilers for X; anything else hides everything about it. */
   label: string;
   enabled: boolean;
 }
 
 export interface Settings {
+  /** Master switch from the popup header. Off = nothing is blurred anywhere. */
+  enabled: boolean;
   sensitivity: Sensitivity;
   scanImages: boolean;
   /** Everything the user mutes. The extension is active when at least one item is enabled. */

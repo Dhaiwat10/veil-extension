@@ -1,8 +1,9 @@
 import type { Preset } from '../types';
 
 /**
- * GTA 6 preset. Pure data: the classifier and UI read everything topic-specific from here,
- * so a future "mute anything" field only has to produce another object of this shape.
+ * The original hand-tuned GTA 6 spoiler preset. The extension no longer uses it: typing
+ * "GTA 6 spoilers" gets the general spoiler preset (src/presets/index.ts) like any other title.
+ * Kept as the eval baseline: `npm run eval` scores this, `npm run eval -- --generic "GTA 6"` the general one.
  *
  * Jev reads questions literally, so boundary cases are spelled out in the criteria.
  * Instructions point at fields of the structured state built in classifier.ts.

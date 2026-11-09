@@ -4,6 +4,9 @@
 //   npm run eval                                   # eval/tweets.jsonl, 4 in parallel
 //   npm run eval -- --file eval/youtube.jsonl      # YouTube video listings
 //   npm run eval -- --concurrency 2
+//   npm run eval -- --generic "GTA 6"              # the spoiler preset the extension uses for any typed title
+//                                                  # (without --generic: the original hand-tuned GTA preset, as a baseline)
+//   npm run eval -- --file eval/spoilers-film.jsonl --generic "Dune: Part Three"
 //
 // A line with `title` is a YouTube video listing ({ title, channel?, text? }); otherwise a tweet ({ text }).
 
@@ -12,8 +15,12 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { buildRequest, isHidden, parseResponse } from '../src/classifier';
 import { JevError, callJevWithRetry } from '../src/jev';
-import { gta6 as preset } from '../src/presets/gta6';
+import { gta6 } from '../src/presets/gta6';
+import { genericSpoilerPreset } from '../src/presets';
 import { SENSITIVITIES, type ClassifierInput, type Scores, type Sensitivity } from '../src/types';
+
+const genericAt = process.argv.indexOf('--generic');
+const preset = genericAt >= 0 ? genericSpoilerPreset(process.argv[genericAt + 1] ?? 'GTA 6') : gta6;
 
 type Label = 'spoiler' | 'on_topic_safe' | 'unrelated';
 interface Line {

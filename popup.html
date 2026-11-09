@@ -6,17 +6,36 @@
     <title>No Spoilers Ahead</title>
     <link rel="stylesheet" href="ui.css" />
     <style>
+      /*
+       * Layout grid: every row shares the same two edges.
+       *   text column   starts 12px inside the card (labels, add field, section label, footer)
+       *   control column 30px wide, 10px from the card's right edge (switches, add button)
+       */
+      :root {
+        --inset: 12px;
+        --control: 30px;
+        --edge: 10px;
+      }
+
       body {
         width: 320px;
       }
 
+      /* Header ---------------------------------------------------------------- */
+
       .bar {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        height: 44px;
-        padding: 0 8px 0 12px;
+        gap: 8px;
+        height: 48px;
+        /* Align the glyph with the list text and the master switch with the row switches
+           (main padding 12px + card border 1px + inner inset). */
+        padding: 0 calc(12px + 1px + var(--edge)) 0 calc(12px + 1px + var(--inset));
         border-bottom: 1px solid var(--border);
+      }
+
+      .bar .brand {
+        flex: 1;
       }
 
       .gear-dot {
@@ -34,68 +53,121 @@
         background: var(--red);
       }
 
+      /* Section --------------------------------------------------------------- */
+
       main {
-        padding: 14px 12px 12px;
+        padding: 14px 12px 14px;
+      }
+
+      .section-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin: 0 0 8px;
+        padding: 0 calc(1px + var(--edge)) 0 calc(1px + var(--inset));
       }
 
       .label {
-        margin: 0 0 8px 2px;
+        margin: 0;
         color: var(--text-2);
         font-size: 12px;
         font-weight: 510;
-        letter-spacing: -0.003em;
       }
 
       .list {
-        margin: 0;
-        padding: 0;
-        list-style: none;
         border: 1px solid var(--border);
         border-radius: var(--radius);
         background: var(--panel);
         box-shadow: var(--highlight), var(--shadow);
         overflow: hidden;
+        transition: opacity var(--base) var(--ease);
       }
 
-      .row {
+      body[data-enabled="false"] .list,
+      body[data-enabled="false"] footer {
+        opacity: 0.45;
+      }
+
+      .items {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .row,
+      .add {
         display: flex;
         align-items: center;
-        gap: 6px;
-        min-height: 40px;
-        padding: 0 10px 0 12px;
-        transition: background-color var(--fast) var(--ease);
+        gap: 4px;
+        height: 40px;
+        padding: 0 var(--edge) 0 calc(var(--inset) - 6px);
       }
 
-      .row + .row {
+      .row + .row,
+      .items:not(:empty) + .add {
         border-top: 1px solid var(--border);
       }
 
-      .row:hover {
+      /* Label: an input that reads as plain text until hovered or focused. */
+      .row-label,
+      .add input {
+        flex: 1;
+        min-width: 0;
+        height: 28px;
+        padding: 0 6px;
+        border: 0;
+        border-radius: 5px;
+        outline: 0;
+        background: transparent;
+        color: var(--text);
+        text-overflow: ellipsis;
+        transition: background-color var(--fast) var(--ease), color var(--base) var(--ease), box-shadow var(--fast) var(--ease);
+      }
+
+      .row-label:not([readonly]) {
+        cursor: text;
+      }
+
+      .row-label:not([readonly]):hover {
         background: var(--hover);
       }
 
-      .row-label {
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        transition: color var(--base) var(--ease);
+      .row-label:focus {
+        background: var(--bg);
+        box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
+        text-overflow: clip;
       }
 
-      .row[data-enabled="false"] .row-label {
+      .row-label[readonly] {
+        cursor: default;
+        pointer-events: none;
+      }
+
+      .row[data-enabled="false"] .row-label:not(:focus) {
         color: var(--text-3);
       }
 
-      /* Remove: only shown when the row is hovered or focused, so the list stays calm. */
+      .row-label[aria-invalid="true"],
+      .add input[aria-invalid="true"] {
+        animation: nudge 220ms var(--ease);
+        box-shadow: inset 0 0 0 1px var(--red), 0 0 0 3px rgb(235 87 87 / 0.16);
+      }
+
+      @keyframes nudge {
+        25% { transform: translateX(-3px); }
+        75% { transform: translateX(3px); }
+      }
+
+      /* Remove: appears on hover or keyboard focus, so the list stays calm. */
       .remove {
         width: 24px;
         height: 24px;
-        opacity: 0;
         color: var(--text-3);
+        opacity: 0;
       }
 
-      .remove svg {
+      .remove svg,
+      .add-btn svg {
         width: 14px;
         height: 14px;
       }
@@ -109,81 +181,55 @@
         color: var(--red);
       }
 
-      /* Add row: an input that looks like the next row of the list. */
-      .add {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-height: 40px;
-        padding: 0 10px 0 12px;
-        border-top: 1px solid var(--border);
-        color: var(--text-3);
+      .row:has(.row-label:focus) .remove {
+        opacity: 0;
+        pointer-events: none;
       }
 
-      .items {
-        margin: 0;
-        padding: 0;
-        list-style: none;
+      .row .switch,
+      .add-btn {
+        margin-left: 6px;
       }
 
-      .items:empty + .add {
-        border-top: 0;
-      }
-
-      .add svg {
-        width: 14px;
-        height: 14px;
-      }
-
-      .add:focus-within {
-        color: var(--accent);
-      }
-
-      .add input {
-        flex: 1;
-        min-width: 0;
-        height: 38px;
-        padding: 0;
-        border: 0;
-        outline: 0;
-        background: transparent;
-        color: var(--text);
-      }
+      /* Add row ---------------------------------------------------------------- */
 
       .add input::placeholder {
         color: var(--text-3);
       }
 
-      .add kbd {
-        font: 500 11px/1 var(--font);
+      .add input:focus {
+        background: transparent;
+      }
+
+      .add-btn {
+        width: var(--control);
+        height: 24px;
         color: var(--text-3);
-        padding: 3px 5px;
-        border: 1px solid var(--border-strong);
-        border-radius: 4px;
-        opacity: 0;
-        transition: opacity var(--fast) var(--ease);
       }
 
-      .add input:not(:placeholder-shown) ~ kbd {
-        opacity: 1;
+      .add-btn:disabled {
+        cursor: default;
       }
 
-      .add input[aria-invalid="true"] {
-        animation: nudge 220ms var(--ease);
+      .add:has(input:not(:placeholder-shown)) .add-btn {
+        color: var(--accent);
       }
 
-      @keyframes nudge {
-        25% { transform: translateX(-3px); }
-        75% { transform: translateX(3px); }
+      .add:has(input:not(:placeholder-shown)) .add-btn:hover {
+        background: var(--accent-soft);
       }
+
+      /* Footer ----------------------------------------------------------------- */
 
       footer {
         display: flex;
-        align-items: center;
-        gap: 6px;
-        margin: 12px 2px 0;
+        align-items: baseline;
+        gap: 5px;
+        margin-top: 12px;
+        padding: 0 calc(1px + var(--inset));
         color: var(--text-3);
         font-size: 12px;
+        transition: opacity var(--base) var(--ease);
       }
 
       footer b {
@@ -193,7 +239,7 @@
       }
     </style>
   </head>
-  <body>
+  <body data-enabled="true">
     <header class="bar">
       <span class="brand">
         <span class="glyph" aria-hidden="true">
@@ -211,27 +257,31 @@
         </svg>
         <span class="gear-dot" id="key-dot" hidden></span>
       </button>
+      <button class="switch" id="enabled" type="button" role="switch" aria-checked="true" aria-label="No Spoilers Ahead on"></button>
     </header>
 
     <main>
-      <h2 class="label" id="muted-label">Muted content</h2>
+      <div class="section-head">
+        <h2 class="label" id="muted-label">Muted content</h2>
+      </div>
       <div class="list" role="group" aria-labelledby="muted-label">
         <ul class="items" id="items"></ul>
         <form class="add" id="add-form" autocomplete="off">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
           <input id="add-input" type="text" maxlength="60" spellcheck="false" placeholder="Add a topic" aria-label="Add a topic to mute" />
-          <kbd aria-hidden="true">↵</kbd>
+          <button class="icon-btn add-btn" type="submit" aria-label="Add topic" title="Add">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
         </form>
       </div>
 
-      <footer id="stats"><b id="count">0</b><span>hidden today</span></footer>
+      <footer><b id="count">0</b><span id="count-label">hidden today</span></footer>
     </main>
 
     <template id="row-template">
       <li class="row">
-        <span class="row-label"></span>
+        <input class="row-label" type="text" maxlength="60" spellcheck="false" autocomplete="off" />
         <button class="icon-btn remove" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
             <path d="m7 7 10 10M17 7 7 17" />
