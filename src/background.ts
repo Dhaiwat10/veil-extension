@@ -388,6 +388,23 @@ async function init(): Promise<void> {
 void init();
 
 // ---------------------------------------------------------------------------
+// First run: the welcome page once on install (updates and dev reloads stay quiet), and a
+// goodbye page on uninstall. Registered synchronously so the install event is never missed.
+// ---------------------------------------------------------------------------
+
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  void chrome.runtime.setUninstallURL(`${SERVER_URL}/goodbye`).catch(() => undefined);
+  if (reason === chrome.runtime.OnInstalledReason.INSTALL) void welcome();
+});
+
+async function welcome(): Promise<void> {
+  const { welcomedAt } = await readPublic(['welcomedAt']);
+  if (welcomedAt) return;
+  await chrome.storage.local.set({ welcomedAt: Date.now() });
+  await chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
+}
+
+// ---------------------------------------------------------------------------
 // Messages
 // ---------------------------------------------------------------------------
 

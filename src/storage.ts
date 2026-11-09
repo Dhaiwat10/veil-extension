@@ -43,6 +43,8 @@ function withDefault(key: PublicKey, value: unknown): unknown {
       if (!q || typeof q.resetAt !== 'number') return NO_QUOTA;
       return { ...q, exhausted: quotaExhausted(q) } satisfies QuotaState;
     }
+    case 'welcomedAt':
+      return typeof value === 'number' ? value : 0;
   }
 }
 

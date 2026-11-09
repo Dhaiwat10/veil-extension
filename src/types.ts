@@ -232,6 +232,8 @@ export interface LocalStore {
   keyStatus: KeyStatus;
   stats: DailyStats;
   quota: QuotaState;
+  /** Epoch ms when the welcome page was opened after install; 0 if never. Opens it once only. */
+  welcomedAt: number;
 }
 
 // ---------------------------------------------------------------------------
