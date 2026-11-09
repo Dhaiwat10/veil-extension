@@ -1,0 +1,2 @@
+# Copy to .dev.vars (git-ignored) for `npm run dev`. Deployed workers use `wrangler secret put` instead.
+TYPESAFE_API_KEY=
