@@ -1,5 +1,5 @@
 /*
- * No Spoilers Ahead: feed styles.
+ * No Spoilers Ahead: X feed styles. Shared variables and the reveal button live in core/eye.css.
  *
  * Hide first: these rules apply from document_start, before any script runs, to every tweet
  * that has not been cleared yet. The script only ever sets data attributes on the tweet
@@ -10,21 +10,16 @@
  *   article[data-nsa-blur]      for `media`: tokens of regions that stay blurred (photo video card)
  */
 
-:root {
-  --nsa-text-pending: 5px;
-  --nsa-text-hidden: 9px;
-  --nsa-media-pending: 14px;
-  --nsa-media-hidden: 30px;
-  --nsa-fade: 150ms;
-}
-
 /* The article is a positioning context for the reveal button (X's views already are). */
 html:not([data-nsa-off]) article[data-testid="tweet"] {
   position: relative;
 }
 
-/* Fade for every region, so clearing and revealing ease out instead of snapping. */
-html:not([data-nsa-off]) article[data-testid="tweet"] :is(
+/*
+ * Fade toward visible states only, so clearing and revealing ease out instead of snapping, while a
+ * recycled node that goes back to pending re-blurs instantly.
+ */
+html:not([data-nsa-off]) article[data-testid="tweet"]:is([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]) :is(
   [data-testid="tweetText"],
   [data-testid="tweetPhoto"],
   [data-testid="videoPlayer"],
@@ -85,92 +80,13 @@ html:not([data-nsa-off]) article[data-testid="tweet"]:not([data-nsa="clear"], [d
   }
 }
 
-/* ---------------------------------------------------------------------------
- * Reveal button: the only element the extension adds to the page.
- * Colours come from X's own text and background via --nsa-fg / --nsa-bg.
- * ------------------------------------------------------------------------- */
-
-.nsa-eye {
-  all: unset;
-  box-sizing: border-box;
-  position: absolute;
-  z-index: 1;
-  left: 50%;
-  top: 50%;
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: 999px;
-  color: var(--nsa-fg, currentColor);
-  background: color-mix(in srgb, var(--nsa-bg, transparent) 70%, transparent);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--nsa-fg, currentColor) 16%, transparent),
-    0 1px 2px rgb(0 0 0 / 0.12);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  transform: translate(-50%, -50%);
-  cursor: pointer;
-  opacity: 0.92;
-  transition:
-    opacity var(--nsa-fade) ease-out,
-    background-color var(--nsa-fade) ease-out,
-    width var(--nsa-fade) ease-out,
-    height var(--nsa-fade) ease-out;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.nsa-eye svg {
-  width: 16px;
-  height: 16px;
-  display: block;
-  pointer-events: none;
-}
-
-.nsa-eye:hover {
-  opacity: 1;
-  background: color-mix(in srgb, var(--nsa-bg, transparent) 88%, transparent);
-}
-
-.nsa-eye:focus-visible {
-  opacity: 1;
-  outline: 2px solid var(--nsa-fg, currentColor);
-  outline-offset: 2px;
-}
-
-/* Revealed: a faint, smaller eye-off to hide the tweet again. */
-.nsa-eye[data-state="revealed"] {
-  width: 24px;
-  height: 24px;
-  opacity: 0.32;
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-.nsa-eye[data-state="revealed"] svg {
-  width: 14px;
-  height: 14px;
-}
-
-.nsa-eye[data-state="revealed"]:hover,
-.nsa-eye[data-state="revealed"]:focus-visible {
-  opacity: 0.85;
-}
-
-html[data-nsa-off] .nsa-eye {
-  display: none !important;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-nsa-off]) article[data-testid="tweet"] :is(
+  html:not([data-nsa-off]) article[data-testid="tweet"]:is([data-nsa="clear"], [data-nsa="revealed"], [data-nsa="media"]) :is(
     [data-testid="tweetText"],
     [data-testid="tweetPhoto"],
     [data-testid="videoPlayer"],
     [data-testid="card.wrapper"]
-  ),
-  .nsa-eye {
+  ) {
     transition: none;
   }
 }

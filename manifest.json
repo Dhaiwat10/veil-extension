@@ -28,8 +28,8 @@
   "content_scripts": [
     {
       "matches": ["https://x.com/*", "https://twitter.com/*"],
-      "js": ["content.js"],
-      "css": ["content.css"],
+      "js": ["x.js"],
+      "css": ["eye.css", "x.css"],
       "run_at": "document_start"
     }
   ],

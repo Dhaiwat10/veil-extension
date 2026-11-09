@@ -1,0 +1,100 @@
+/*
+ * No Spoilers Ahead: shared variables and the reveal button, loaded on every supported site
+ * before the site's own stylesheet.
+ *
+ *   html[data-nsa-off]          extension inactive (toggled off, no key, context gone): nothing applies
+ *   [data-nsa]                  on a post host: pending (or absent) | spoiler | media | error | clear | revealed
+ *   [data-nsa-blur]             for `media`: tokens of regions that stay blurred (photo video card)
+ */
+
+:root {
+  --nsa-text-pending: 5px;
+  --nsa-text-hidden: 9px;
+  --nsa-media-pending: 14px;
+  --nsa-media-hidden: 30px;
+  --nsa-fade: 150ms;
+}
+
+/* ---------------------------------------------------------------------------
+ * Reveal button: the only element the extension adds to the page.
+ * Colours come from the site's own text and background via --nsa-fg / --nsa-bg.
+ * ------------------------------------------------------------------------- */
+
+.nsa-eye {
+  all: unset;
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--nsa-fg, currentColor);
+  background: color-mix(in srgb, var(--nsa-bg, transparent) 70%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--nsa-fg, currentColor) 16%, transparent),
+    0 1px 2px rgb(0 0 0 / 0.12);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  opacity: 0.92;
+  transition:
+    opacity var(--nsa-fade) ease-out,
+    background-color var(--nsa-fade) ease-out,
+    width var(--nsa-fade) ease-out,
+    height var(--nsa-fade) ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nsa-eye svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  pointer-events: none;
+}
+
+.nsa-eye:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--nsa-bg, transparent) 88%, transparent);
+}
+
+.nsa-eye:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--nsa-fg, currentColor);
+  outline-offset: 2px;
+}
+
+/* Revealed: a faint, smaller eye-off to hide the post again. */
+.nsa-eye[data-state="revealed"] {
+  width: 24px;
+  height: 24px;
+  opacity: 0.32;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.nsa-eye[data-state="revealed"] svg {
+  width: 14px;
+  height: 14px;
+}
+
+.nsa-eye[data-state="revealed"]:hover,
+.nsa-eye[data-state="revealed"]:focus-visible {
+  opacity: 0.85;
+}
+
+html[data-nsa-off] .nsa-eye {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nsa-eye {
+    transition: none;
+  }
+}

@@ -322,7 +322,7 @@
         const RANDOM = [{ kind: 'clear' }, { kind: 'spoiler' }, { kind: 'clear' }, { kind: 'media', blur: { photo: true, video: false, card: false } }];
 
         const store = {
-          settings: { enabled: true, sensitivity: 'balanced', scanImages: true },
+          settings: { sensitivity: 'balanced', scanImages: true, mutes: [{ id: 'gta6', kind: 'gta6', label: 'GTA 6 spoilers', enabled: true }] },
           keyStatus: 'verified',
           stats: { day: '', hidden: 0 },
         };
@@ -345,7 +345,7 @@
             }
             if (msg.type === 'classify') {
               stats.requests++;
-              const t = msg.tweet;
+              const t = msg.item;
               stats.log.unshift(`#${t.id} ${t.media.hasPhoto ? 'P' : ''}${t.media.hasVideo ? 'V' : ''}${t.media.hasCard ? 'C' : ''} ${t.author} “${(t.text || t.quoted).slice(0, 26)}…”`);
               stats.log.length = Math.min(stats.log.length, 4);
               window.dispatchEvent(new Event('fixture:stats'));
@@ -384,8 +384,9 @@
     </script>
 
     <!-- The built extension, loaded the way Chrome injects it: CSS first, script before the body exists. -->
-    <link rel="stylesheet" href="../dist/content.css" />
-    <script src="../dist/content.js"></script>
+    <link rel="stylesheet" href="../dist/eye.css" />
+    <link rel="stylesheet" href="../dist/x.css" />
+    <script src="../dist/x.js"></script>
   </head>
 
   <body>
@@ -516,8 +517,8 @@
         });
       }
       document.getElementById('toggle').addEventListener('click', (e) => {
-        const next = !store.settings.enabled;
-        mock.storage.local.set({ settings: { ...store.settings, enabled: next } });
+        const next = !store.settings.mutes[0].enabled;
+        mock.storage.local.set({ settings: { ...store.settings, mutes: [{ ...store.settings.mutes[0], enabled: next }] } });
         e.currentTarget.setAttribute('aria-pressed', String(next));
         e.currentTarget.textContent = next ? 'Enabled' : 'Disabled';
       });

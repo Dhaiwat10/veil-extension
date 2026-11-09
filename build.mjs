@@ -13,7 +13,8 @@ const STATIC = [
   ['manifest.json', 'manifest.json'],
   ['popup.html', 'popup.html'],
   ['options.html', 'options.html'],
-  ['src/content.css', 'content.css'],
+  ['src/core/eye.css', 'eye.css'],
+  ['src/sites/x.css', 'x.css'],
   ['src/ui.css', 'ui.css'],
   ['icons', 'icons'],
 ];
@@ -26,7 +27,7 @@ async function copyStatic() {
 const options = {
   entryPoints: {
     background: 'src/background.ts',
-    content: 'src/content.ts',
+    x: 'src/sites/x.ts',
     popup: 'src/popup.ts',
     options: 'src/options.ts',
   },

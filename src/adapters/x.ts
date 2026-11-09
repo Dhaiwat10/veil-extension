@@ -1,8 +1,10 @@
 // Everything that knows about X's markup lives here. When X changes its DOM, this is the file to fix.
 
-import type { Item, MediaFlags } from './types';
+import type { Item, MediaFlags } from '../types';
+import type { RegionKind, SiteAdapter } from './types';
+import { hash, readText } from './util';
 
-export const SEL = {
+const SEL = {
   article: 'article[data-testid="tweet"]',
   text: '[data-testid="tweetText"]',
   photo: '[data-testid="tweetPhoto"]',
@@ -14,26 +16,18 @@ export const SEL = {
   quote: 'div[role="link"]',
 } as const;
 
-export type RegionKind = 'text' | 'photo' | 'video' | 'card';
-
 /** Blurrable regions, in the order the reveal icon prefers to sit on them. */
-export const REGIONS: ReadonlyArray<readonly [RegionKind, string]> = [
+const REGIONS: ReadonlyArray<readonly [RegionKind, string]> = [
   ['text', SEL.text],
   ['photo', SEL.photo],
   ['video', SEL.video],
   ['card', SEL.card],
 ];
-export const REGION_SELECTOR = REGIONS.map(([, s]) => s).join(',');
-
-export function regionKind(el: Element): RegionKind | null {
-  for (const [kind, sel] of REGIONS) if (el.matches(sel)) return kind;
-  return null;
-}
 
 const STATUS_RE = /\/status(?:es)?\/(\d+)/;
 
 /** The tweet's own status id. Prefers the timestamp link, which X renders for the main tweet first. */
-export function readTweetId(article: Element): string | null {
+function readTweetId(article: Element): string | null {
   const links = article.querySelectorAll<HTMLAnchorElement>(SEL.permalink);
   let fallback: string | null = null;
   for (const a of links) {
@@ -43,19 +37,6 @@ export function readTweetId(article: Element): string | null {
     fallback ??= id;
   }
   return fallback;
-}
-
-/** Text content including emoji, which X renders as <img alt="…">. */
-function readText(el: Element | null | undefined): string {
-  if (!el) return '';
-  let out = '';
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    if (n.nodeType === Node.TEXT_NODE) out += n.nodeValue ?? '';
-    else if (n instanceof HTMLImageElement && n.alt) out += n.alt;
-    else if (n instanceof HTMLBRElement) out += '\n';
-  }
-  return out.replace(/[ \t]+/g, ' ').trim();
 }
 
 function readAuthor(article: Element): string {
@@ -74,16 +55,9 @@ function isInQuote(el: Element, article: Element): boolean {
   return !!quote && article.contains(quote);
 }
 
-/** Cheap stable hash for tweets without a permalink (ads, some embeds). */
-function hash(s: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return (h >>> 0).toString(36);
-}
-
 const GENERIC_ALT = new Set(['image', 'imagen', 'bild', 'photo', 'embedded video', 'gif']);
 
-export function readMediaFlags(article: Element): MediaFlags {
+function readMediaFlags(article: Element): MediaFlags {
   const photos = [...article.querySelectorAll(SEL.photo)].filter((p) => !p.querySelector(SEL.video));
   return {
     hasPhoto: photos.length > 0,
@@ -92,7 +66,7 @@ export function readMediaFlags(article: Element): MediaFlags {
   };
 }
 
-export function extractTweet(article: Element): Item {
+function extractTweet(article: Element): Item {
   const texts = [...article.querySelectorAll(SEL.text)];
   const main = texts.find((t) => !isInQuote(t, article)) ?? texts[0];
   const quoted = texts.find((t) => t !== main);
@@ -126,7 +100,25 @@ export function extractTweet(article: Element): Item {
   return { id, ...fields };
 }
 
-/** True when the article has nothing we would ever blur. */
-export function hasBlurrableContent(article: Element): boolean {
-  return !!article.querySelector(REGION_SELECTOR);
+function themeColors(article: HTMLElement): { fg: string; bg: string } {
+  const ref = article.querySelector(`${SEL.userName} span`) ?? article.querySelector(SEL.text) ?? article;
+  const fg = getComputedStyle(ref).color;
+  let bg = document.body ? getComputedStyle(document.body).backgroundColor : '';
+  if (!bg || bg === 'transparent' || /rgba\(.*,\s*0\)$/.test(bg)) {
+    const [r = 0, g = 0, b = 0] = (fg.match(/\d+(\.\d+)?/g) ?? []).map(Number);
+    bg = 0.299 * r + 0.587 * g + 0.114 * b > 128 ? '#000' : '#fff';
+  }
+  return { fg, bg };
 }
+
+export const x: SiteAdapter = {
+  site: 'x',
+  item: SEL.article,
+  regions: REGIONS,
+  readId: readTweetId,
+  extract: extractTweet,
+  theme: themeColors,
+  // X switches light / dim / dark by restyling <html> and <body>.
+  themeAttributes: ['class', 'style', 'data-theme'],
+  label: (_kind, mode) => (mode === 'hide' ? 'Hide tweet' : mode === 'showMedia' ? 'Show media' : 'Show tweet'),
+};
