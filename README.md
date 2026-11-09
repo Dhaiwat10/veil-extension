@@ -2,7 +2,9 @@
 
 A Chrome extension (Manifest V3) that blurs GTA 6 spoilers (and any topic you mute) on X and YouTube before you see them. Every tweet, video listing and comment near your viewport is classified in realtime by [TypeSafe](https://typesafe.ai)'s Jev model; spoilers stay blurred, everything else fades in.
 
-It is built to stay out of the way. It never removes, collapses, reorders or resizes a post. The only things it adds to a page are a blur and one small eye button per post, and you can reveal any post with one click.
+It works out of the box: without a key, posts are classified by our small server ([`server/`](server/)) under a free daily limit. With your own TypeSafe key, the extension calls Jev directly with no limit.
+
+It is built to stay out of the way. It never removes, collapses, reorders or resizes a post. The only things it adds to a page are a blur and one small eye button per post (plus, once a day at most, a short note when the free limit is reached), and you can reveal any post with one click.
 
 ## How it works
 
@@ -22,6 +24,8 @@ It is built to stay out of the way. It never removes, collapses, reorders or res
                                             fetch ≤2 images     │
                                             (optional)          │
                                             ≤6 in flight ──────────▶  POST /v1/systemone
+                                            (own key; without one,     (or our server's
+                                             via our server)            /v1/classify)
                                                                 │     about_topic, spoiler,
                                                                 │     image_spoiler (nouls)
                                             scores ◀───────────────
@@ -41,7 +45,7 @@ It is built to stay out of the way. It never removes, collapses, reorders or res
   | `spoiler` | `spoiler` or `image_spoiler` ≥ threshold                   | text and media blurred       |
   | `media`   | on topic (`about_topic` ≥ 0.5), has media, not a spoiler    | media (or thumbnail) blurred, text visible |
   | `clear`   | everything else                                            | blur fades off (150 ms)      |
-  | `error`   | timeout, network, rate limit                               | stays blurred, can reveal    |
+  | `error`   | timeout, network, rate limit, daily limit, server busy     | stays blurred, can reveal    |
 
   When images were scanned and judged safe, photos and YouTube thumbnails are shown; on-topic video on X stays blurred, because a poster frame says little about the rest of the clip. A video title that promises story ("ending explained", "every death ranked") counts as a spoiler and is hidden, not just thumbnail-blurred.
 - **Sensitivity** maps to the spoiler threshold: Relaxed 0.6, Balanced 0.3 (default), Strict 0.15.
@@ -58,10 +62,17 @@ npm run build        # bundles into dist/
 ```
 
 1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick `dist/`.
-2. The toolbar icon shows a dot until a key is set. Open the extension's settings (gear in the popup) and paste your TypeSafe API key. The dot next to the field turns green once a real test call succeeds, red if the key is rejected.
-3. Open x.com or youtube.com.
+2. Open x.com or youtube.com. Without a key, posts go through the server at `NSA_SERVER_URL` (default `http://localhost:8787`, i.e. `npm run dev` in `server/`; see [Server](#server)).
+3. Optional: open the extension's settings (gear in the popup) and paste your own TypeSafe API key. The dot next to the field turns green once a real test call succeeds, red if the key is rejected. With a key, the extension calls Jev directly and the server is not used.
 
-Without a key the extension stays inactive and leaves the page alone.
+| build variable    | default                       | does |
+| ----------------- | ----------------------------- | ---- |
+| `NSA_SERVER_URL`  | `http://localhost:8787`       | the classification server; its origin is added to `dist/manifest.json` host permissions |
+| `NSA_UPGRADE_URL` | `https://nospoilersahead.com` | the popup's "Get the full version" page. **TODO:** placeholder until the landing page / checkout exists; the server's `UPGRADE_URL` overrides it at runtime |
+
+```sh
+NSA_SERVER_URL=https://no-spoilers-ahead.<account>.workers.dev npm run build
+```
 
 | script              | does                                                |
 | ------------------- | --------------------------------------------------- |
@@ -70,6 +81,7 @@ Without a key the extension stays inactive and leaves the page alone.
 | `npm run typecheck` | `tsc --noEmit`, strict                              |
 | `npm run eval`      | accuracy and latency against the labelled tweets    |
 | `npm run eval -- --file eval/youtube.jsonl` | the same for labelled YouTube video listings |
+| `npm run eval -- --server http://localhost:8787` | the same, through the server instead of Jev directly |
 | `npm run eval:topic -- AI` | which of a mixed set of tweets and video titles a muted topic hides |
 | `npm run icons`     | regenerate `icons/*.png` (dependency-free)          |
 
@@ -86,6 +98,68 @@ It sends every line through the same `classifier.ts` the extension uses and prin
 
 `eval/youtube.jsonl` holds 42 labelled video listings (`{ "title", "channel", "text"?, "label" }`), 14 per label: story-promise titles that name nothing ("GTA 6 ENDING EXPLAINED"), no-spoiler reviews, benchmarks, GTA V and Vice City guides, Miami travel vlogs and an unrelated Jason and Lucia. Run it with `npm run eval -- --file eval/youtube.jsonl`. A line with `title` is sent as `kind: "video"`.
 
+## Server
+
+[`server/`](server/) is a Cloudflare Worker that holds our Jev key so the extension works without one. It has its own `package.json`.
+
+```
+extension worker ──POST /v1/classify──▶ Cloudflare Worker ──▶ Jev
+   { install, post, topics[], images? }  checks limits, builds the Jev request,
+   ◀── { scores per preset id, quota } ── returns scores only, logs counts only
+```
+
+- **Same prompts.** The server builds the Jev request itself with `src/classifier.ts` and `presetForLabel` from `src/presets/index.ts` (bundled by Wrangler; nothing that touches `chrome.*`), so a leaked install id cannot run arbitrary prompts on our key. The extension sends the muted labels as typed and gets scores back keyed by preset id; its score cache, thresholds and `decideAll` stay client-side, so toggles and sensitivity changes cost nothing.
+- **Images.** Up to two prepared JPEG/PNG assets (≤ 600 KB each) are sent with the images header; any non-auth failure retries once text-only.
+- **Limits**, metered in Jev input tokens (all vars in `server/wrangler.toml`):
+
+  | var                    | default     | meaning |
+  | ---------------------- | ----------- | ------- |
+  | `INSTALL_DAILY_TOKENS` | `1100000`   | per install per UTC day (≈ 1,000 text posts). Checked before calling Jev; over it → `429 { error: "daily_limit", quota, upgradeUrl }` |
+  | `GLOBAL_DAILY_USD`     | `50`        | all installs' spend per UTC day; over it → `503 { error: "busy" }` |
+  | `PRICE_PER_MTOK`       | `0.042`     | USD per million input tokens |
+  | `MAX_TOPICS`           | `6`         | labels per request (each ≤ 60 chars) |
+  | `UPGRADE_URL`          | placeholder | returned with `daily_limit` |
+  | `JEV_ENDPOINT`         | TypeSafe    | override for tests or a proxy |
+
+  Per IP: 60 requests / 10 s through the `[[ratelimits]]` binding (`429 rate_limited`); a missing or failing limiter never blocks. Bodies over 1.5 MB, non-string post fields, a non-UUID install, too many or too long topics, or bad images are a `400` (`413` for size). Jev failures are a `502`.
+- **Counters** are one Durable Object class, `DailyCounter`: one instance per install (`install:<uuid>`) and one `global`, each storing `{ day, used }`; a new UTC day starts from zero.
+- **Privacy.** Post text, topics and images are never stored or logged. Logs hold status, latency and counts (topics, images, tokens).
+- **Measured** (local `wrangler dev`, real Jev): a text post with one topic is ~980–1,000 input tokens (+~220 per extra topic); a 480×360 YouTube thumbnail adds ~670 (the image question included), a second image ~480. Eval results through the server match the direct path within Jev's run-to-run variance, with identical token counts; the local hop adds ~5–15 ms.
+
+**At the daily limit** (no own key): posts already checked keep their verdicts; new posts stay blurred with their reveal icon; the toolbar shows a dot; the popup shows a card with the reset time, "Get the full version" and "Turn off"; and the page shows one short note, once per day. Nothing is sent until the reset at 00:00 UTC.
+
+### Local development
+
+```sh
+cd server
+npm install
+cp .dev.vars.example .dev.vars    # paste TYPESAFE_API_KEY (git-ignored)
+npm run dev                       # wrangler dev on http://localhost:8787
+npm test                          # Vitest: validation, limits, UTC reset, spend ceiling, image fallback, errors
+npm run typecheck
+```
+
+Try the limits locally with `npx wrangler dev --var INSTALL_DAILY_TOKENS:2000` (third post crosses it, fourth gets `429`) or `--var GLOBAL_DAILY_USD:0.001` (`503`). `npm run eval -- --server http://localhost:8787` (from the repo root) runs the eval sets through it.
+
+### Deploy
+
+Once, yourself (the key is pasted at the prompt, never into a file):
+
+```sh
+cd server
+npx wrangler login
+npx wrangler secret put TYPESAFE_API_KEY
+```
+
+Then:
+
+```sh
+npx wrangler deploy                                        # prints https://no-spoilers-ahead.<account>.workers.dev
+cd .. && NSA_SERVER_URL=https://no-spoilers-ahead.<account>.workers.dev npm run build
+```
+
+Set `UPGRADE_URL` in `wrangler.toml` (and `NSA_UPGRADE_URL` for the build) to the real page before launch.
+
 ## Testing without the live sites
 
 Two static fixtures reproduce the parts of each site's markup the extension relies on, with a mocked `chrome.runtime` / `chrome.storage` that returns scripted verdicts (including error and media-only cases) after 300–600 ms. They load the built bundles from `dist/`.
@@ -98,6 +172,8 @@ python3 -m http.server 8000     # or: npx serve .
 ```
 
 - **X** (`timeline.html`): the panel switches light / dim / dark, toggles the extension, simulates an invalidated extension context, adds tweets, and re-renders the whole list (cached verdicts should reapply with no flash). If a click on a blurred tweet reaches the page, it says "X would open …".
+- **Daily limit**: both fixtures have a **Daily limit** switch. On, the mock worker answers new posts with error `quota` (add a tweet or card to see it stay blurred, and the page note appear once); off is a reset, and failed posts are asked again.
+- **Popup** (`popup.html`): the built popup in an iframe with a mocked `chrome.storage`, in the daily-limit, reset-soon and rejected-key states. Its theme follows the system's.
 - **YouTube** (`youtube.html`): a home grid with both `ytd-rich-grid-media` and `yt-lockup-view-model` cards, a Shorts shelf, search results with snippets, a watch-page sidebar and a comment thread with a reply, in light and dark (`html[dark]`). The panel toggles dark mode, **recycles** a card in place (new hrefs and title on the same nodes; it must re-blur before the next paint), fakes an SPA **navigation** (`yt-navigate-finish`), logs whether **hover** events reach a listing (and simulates YouTube's inline preview), invalidates the context and adds cards. If a click reaches the page, it says "YouTube would open …".
 
 ## Project layout
@@ -112,9 +188,12 @@ src/
   presets/index.ts      free-text topic presets, and which preset settings select
   classifier.ts         pure: item → request, response → scores, scores → verdict
   jev.ts                fetch client with timeout, retries, typed errors
+  server.ts             client for our server (no key): retries, quota errors
+  config.ts             build-time server and upgrade URLs
   images.ts             optional image path (fetch, fit to 280–1568 px, base64)
-  background.ts         service worker: messages, cache, concurrency, key check, badge
+  background.ts         service worker: messages, cache, concurrency, own key or server, quota, badge
   core/content.ts       site-neutral content script: observers, blur state, reveal button, click/hover guards
+  core/note.ts          the daily-limit note (shadow root)
   core/eye.css          shared variables and the reveal button
   adapters/types.ts     SiteAdapter: what a site has to tell the core
   adapters/x.ts         every X selector and the extraction logic
@@ -124,7 +203,8 @@ src/
   storage.ts            typed chrome.storage.local access and defaults
   popup.ts, options.ts, ui.css
 eval/                   labelled tweets and video listings, and the runners
-fixtures/               static X timeline and YouTube pages for visual testing
+fixtures/               static X timeline, YouTube and popup pages for visual testing
+server/                 Cloudflare Worker: /v1/classify, limits (Durable Objects), tests
 scripts/icons.mjs       draws the icon PNGs
 ```
 
@@ -138,4 +218,6 @@ scripts/icons.mjs       draws the icon PNGs
 - **Latency.** A post that scrolls into view before its verdict arrives stays lightly blurred for a few hundred milliseconds.
 - **Reveals and scores last for the browser session**, not across restarts. The daily count counts posts with a `spoiler` verdict.
 - **Your key lives in `chrome.storage.local`.** Only the service worker and options page read it, and it is only ever sent to `api.typesafe.ai`. Chrome does deliver storage change events (including a new key value) to the content script's isolated world; it ignores them, and the sites' page scripts cannot see that world.
-- Desktop Chrome only. No proxy, so each user needs their own key.
+- **Without a key, post text goes to our server**, which forwards it to Jev and keeps nothing but token counts per install id and day.
+- **The free limit is per install id**, a random UUID in `chrome.storage.local`. Reinstalling gets a new one; the per-IP rate limit and the global spend ceiling bound what that buys.
+- Desktop Chrome only.
