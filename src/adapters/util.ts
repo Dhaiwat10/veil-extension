@@ -60,3 +60,9 @@ export function readable({ fg, bg }: { fg: string; bg: string }): { fg: string; 
   }
   return { fg: lb > 0.4 ? '#0f1419' : '#f7f9f9', bg };
 }
+
+/** Whether a background colour is dark; null when it cannot be parsed. */
+export function isDarkColor(c: string): boolean | null {
+  const rgb = parseColor(c);
+  return rgb ? luminance(rgb) <= 0.4 : null;
+}

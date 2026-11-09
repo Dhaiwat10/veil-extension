@@ -557,6 +557,9 @@
         const listeners = new Set();
         const reveals = new Set();
         const stats = { requests: 0, log: [] };
+        // "Daily limit" in the rig: the worker answers every new post with error reason 'quota',
+        // the way it does once our server's free allowance is used up.
+        const quotaMode = { on: false };
 
         const pick = (keys) => {
           const list = keys == null ? Object.keys(store) : Array.isArray(keys) ? keys : [keys];
@@ -581,7 +584,7 @@
               await new Promise((r) => setTimeout(r, 300 + Math.random() * 300));
               let n = 0;
               for (const c of t.id) n = (n * 31 + c.charCodeAt(0)) >>> 0;
-              const verdict = SCRIPT[t.id] ?? RANDOM[n % RANDOM.length];
+              const verdict = quotaMode.on ? { kind: 'error', reason: 'quota' } : (SCRIPT[t.id] ?? RANDOM[n % RANDOM.length]);
               return { verdict, revealed: reveals.has(t.id) };
             }
           },
@@ -610,7 +613,7 @@
           },
         };
         Object.defineProperty(window, 'chrome', { value: mock, configurable: true, writable: true });
-        window.__fixture = { store, stats, mock };
+        window.__fixture = { store, stats, mock, quotaMode };
       })();
     </script>
 
@@ -654,6 +657,7 @@
         <button id="hoverlog" aria-pressed="false">Hover log</button>
         <button id="kill">Invalidate</button>
         <button id="add">Add</button>
+        <button id="quota" aria-pressed="false">Daily limit</button>
       </div>
       <output id="out"></output>
     </aside>
@@ -875,6 +879,19 @@
         const n = nextId++;
         const id = `added${String(n).padStart(6, '0')}`;
         grid.insertAdjacentHTML('afterbegin', lockup(V(id, `New upload #${n}: GTA 6 talk incoming`, 'Fresh Channel', n % 2 ? 'coast' : 'poster', { ago: 'just now' })));
+      });
+      // Daily limit: new posts stay blurred (error 'quota'), already-checked posts keep their verdicts,
+      // and the page note shows once. Switching it off is a reset: failed posts are asked again.
+      document.getElementById('quota').addEventListener('click', (e) => {
+        const { quotaMode } = window.__fixture;
+        quotaMode.on = !quotaMode.on;
+        e.currentTarget.setAttribute('aria-pressed', String(quotaMode.on));
+        const d = new Date();
+        const resetAt = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+        window.__fixture.mock.storage.local.set({
+          quota: { used: quotaMode.on ? 1_100_400 : 0, limit: 1_100_000, resetAt, exhausted: quotaMode.on },
+          ...(quotaMode.on ? { quotaNoteFor: 0 } : {}),
+        });
       });
     </script>
   </body>

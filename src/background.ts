@@ -202,7 +202,8 @@ async function fetchFromServer(topics: ActiveTopic[], item: Item, assets: JevIma
       return scores;
     });
   } catch (err) {
-    if (err instanceof QuotaError) void noteQuota(err.quota, true, err.upgradeUrl);
+    // Stored before answering, so the page sees the exhausted quota when its note asks for it.
+    if (err instanceof QuotaError) await noteQuota(err.quota, true, err.upgradeUrl).catch(() => undefined);
     throw err;
   }
 }

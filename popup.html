@@ -219,6 +219,42 @@
         background: var(--accent-soft);
       }
 
+      /* Daily limit card ------------------------------------------------------- */
+
+      .notice {
+        margin: 0 0 14px;
+        padding: 11px var(--edge) 12px var(--inset);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--panel);
+        box-shadow: var(--highlight), var(--shadow);
+      }
+
+      .notice[hidden] {
+        display: none;
+      }
+
+      .notice-title {
+        margin: 0;
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 590;
+        letter-spacing: -0.008em;
+      }
+
+      .notice-body {
+        margin: 3px 0 0;
+        color: var(--text-2);
+        font-size: 12px;
+        line-height: 1.5;
+      }
+
+      .notice-actions {
+        display: flex;
+        gap: 6px;
+        margin-top: 10px;
+      }
+
       /* Footer ----------------------------------------------------------------- */
 
       footer {
@@ -261,6 +297,15 @@
     </header>
 
     <main>
+      <section class="notice" id="quota" aria-labelledby="quota-title" hidden>
+        <h2 class="notice-title" id="quota-title">You've reached today's free limit</h2>
+        <p class="notice-body">New posts stay blurred so nothing slips through. Get the full version for unlimited filtering, or turn No Spoilers Ahead off until it resets <span id="quota-reset">later today</span>.</p>
+        <div class="notice-actions">
+          <button class="btn btn-primary" id="upgrade" type="button">Get the full version</button>
+          <button class="btn" id="turn-off" type="button">Turn off</button>
+        </div>
+      </section>
+
       <div class="section-head">
         <h2 class="label" id="muted-label">Muted content</h2>
       </div>

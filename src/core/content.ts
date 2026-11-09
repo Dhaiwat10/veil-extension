@@ -3,12 +3,14 @@
 //
 // Minimally invasive by design: it never removes, moves or resizes anything of the site's. It sets
 // `data-nsa*` attributes on post hosts and inserts at most one <button> per post; the site's CSS
-// turns those attributes into blur. CSS hides first, so there is no flash before this script runs;
+// turns those attributes into blur. The only other addition is one short note per day when the
+// free daily limit keeps new posts blurred (core/note.ts). CSS hides first, so there is no flash before this script runs;
 // if the script dies, it fails open by switching the whole thing off.
 
 import type { RegionKind, SiteAdapter } from '../adapters/types';
-import { readable } from '../adapters/util';
+import { isDarkColor, readable } from '../adapters/util';
 import { isActive, readPublic } from '../storage';
+import { showQuotaNote } from './note';
 import type { FailureReason, ItemKind, Message, ResponseFor, Verdict } from '../types';
 
 type State = 'pending' | 'spoiler' | 'media' | 'error' | 'clear' | 'revealed';
@@ -208,6 +210,7 @@ export function start(adapter: SiteAdapter): void {
     const verdict: Verdict = res?.verdict ?? { kind: 'error', reason: 'network' satisfies FailureReason };
     if (verdict.kind === 'error') {
       failures.set(item.id, Date.now());
+      if (verdict.reason === 'quota') void quotaNote(host);
     } else {
       failures.delete(item.id);
       verdicts.set(item.id, verdict);
@@ -231,6 +234,40 @@ export function start(adapter: SiteAdapter): void {
     // Roughly one viewport above and below, so verdicts are usually ready before the post is on screen.
     { rootMargin: '100% 0px 100% 0px' },
   );
+
+  // -------------------------------------------------------------------------
+  // Daily limit note: once per quota period (across tabs), the first time a post stays blurred for it
+  // -------------------------------------------------------------------------
+
+  let noteTried = false;
+  let removeNote: (() => void) | null = null;
+
+  async function quotaNote(host: HTMLElement): Promise<void> {
+    if (noteTried || dead) return;
+    noteTried = true;
+    try {
+      const { quota, quotaNoteFor } = await readPublic(['quota', 'quotaNoteFor']);
+      if (!quota.exhausted || quotaNoteFor === quota.resetAt) return;
+      await chrome.storage.local.set({ quotaNoteFor: quota.resetAt });
+      if (dead) return;
+      const bg = host.isConnected ? adapter.theme(host).bg : '';
+      const dark = isDarkColor(bg) ?? matchMedia('(prefers-color-scheme: dark)').matches;
+      removeNote = showQuotaNote(dark);
+    } catch {
+      // context gone; nothing to show
+    }
+  }
+
+  /** At reset, posts that failed for the limit are asked about again as soon as they are near the viewport. */
+  function onQuotaReset(): void {
+    noteTried = false;
+    for (const host of allHosts()) {
+      const id = host.getAttribute(ATTR.id);
+      if (id && failures.has(id)) intersection.unobserve(host); // observe() again below re-reports it
+    }
+    failures.clear();
+    applyAll();
+  }
 
   // -------------------------------------------------------------------------
   // Reveal button
@@ -520,7 +557,12 @@ export function start(adapter: SiteAdapter): void {
   }
 
   function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
-    if (area === 'local' && (changes.settings || changes.keyStatus)) void loadSettings();
+    if (area !== 'local') return;
+    if (changes.settings || changes.keyStatus) void loadSettings();
+    const quota = changes.quota;
+    if (quota && (quota.oldValue as { exhausted?: boolean } | undefined)?.exhausted && !(quota.newValue as { exhausted?: boolean } | undefined)?.exhausted) {
+      onQuotaReset();
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -543,6 +585,7 @@ export function start(adapter: SiteAdapter): void {
     for (const type of navigationEvents) window.removeEventListener(type, onNavigate);
     window.removeEventListener('keydown', onKey, { capture: true });
     for (const b of document.querySelectorAll(`button.${BUTTON_CLASS}`)) b.remove();
+    removeNote?.();
     try {
       chrome.storage.onChanged.removeListener(onStorage);
     } catch {

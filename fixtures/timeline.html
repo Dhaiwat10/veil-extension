@@ -329,6 +329,9 @@
         const listeners = new Set();
         const reveals = new Set();
         const stats = { requests: 0, log: [] };
+        // "Daily limit" in the rig: the worker answers every new post with error reason 'quota',
+        // the way it does once our server's free allowance is used up.
+        const quotaMode = { on: false };
 
         const pick = (keys) => {
           const list = keys == null ? Object.keys(store) : Array.isArray(keys) ? keys : [keys];
@@ -350,7 +353,7 @@
               stats.log.length = Math.min(stats.log.length, 4);
               window.dispatchEvent(new Event('fixture:stats'));
               await new Promise((r) => setTimeout(r, 300 + Math.random() * 300));
-              const verdict = SCRIPT[t.id] ?? RANDOM[Number(t.id) % RANDOM.length] ?? { kind: 'clear' };
+              const verdict = quotaMode.on ? { kind: 'error', reason: 'quota' } : (SCRIPT[t.id] ?? RANDOM[Number(t.id) % RANDOM.length] ?? { kind: 'clear' });
               return { verdict, revealed: reveals.has(t.id) };
             }
           },
@@ -379,7 +382,7 @@
           },
         };
         Object.defineProperty(window, 'chrome', { value: mock, configurable: true, writable: true });
-        window.__fixture = { store, stats, mock };
+        window.__fixture = { store, stats, mock, quotaMode };
       })();
     </script>
 
@@ -408,6 +411,9 @@
       <div class="seg">
         <button id="toggle" aria-pressed="true">Enabled</button>
         <button id="kill">Invalidate</button>
+      </div>
+      <div class="seg">
+        <button id="quota" aria-pressed="false">Daily limit</button>
       </div>
       <b>DOM</b>
       <div class="seg">
@@ -535,6 +541,19 @@
       });
       // Replaces every node, like X re-rendering the list: cached verdicts must re-apply with no flash.
       document.getElementById('rerender').addEventListener('click', render);
+      // Daily limit: new posts stay blurred (error 'quota'), already-checked posts keep their verdicts,
+      // and the page note shows once. Switching it off is a reset: failed posts are asked again.
+      document.getElementById('quota').addEventListener('click', (e) => {
+        const { quotaMode } = window.__fixture;
+        quotaMode.on = !quotaMode.on;
+        e.currentTarget.setAttribute('aria-pressed', String(quotaMode.on));
+        const d = new Date();
+        const resetAt = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+        window.__fixture.mock.storage.local.set({
+          quota: { used: quotaMode.on ? 1_100_400 : 0, limit: 1_100_000, resetAt, exhausted: quotaMode.on },
+          ...(quotaMode.on ? { quotaNoteFor: 0 } : {}),
+        });
+      });
     </script>
   </body>
 </html>

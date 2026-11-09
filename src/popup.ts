@@ -1,9 +1,10 @@
-// Toolbar popup: master switch, the muted list (toggle, rename inline, remove, add),
-// today's count, link to settings.
+// Toolbar popup: master switch, the daily-limit card, the muted list (toggle, rename inline,
+// remove, add), today's count, link to settings.
 
+import { UPGRADE_URL } from './config';
 import { MAX_MUTES, topicItem } from './presets';
-import { readPublic } from './storage';
-import type { KeyStatus, LocalStore, MuteItem, Settings } from './types';
+import { quotaExhausted, readPublic } from './storage';
+import type { KeyStatus, LocalStore, MuteItem, QuotaState, Settings } from './types';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -16,6 +17,8 @@ const addBtn = addForm.querySelector<HTMLButtonElement>('.add-btn')!;
 const count = $<HTMLElement>('count');
 const countLabel = $<HTMLElement>('count-label');
 const keyDot = $<HTMLSpanElement>('key-dot');
+const quotaCard = $<HTMLElement>('quota');
+const quotaReset = $<HTMLElement>('quota-reset');
 
 let mutes: MuteItem[] = [];
 
@@ -142,10 +145,52 @@ function renderMaster(enabled: boolean): void {
   master.setAttribute('aria-checked', String(enabled));
   document.body.dataset.enabled = String(enabled);
   countLabel.textContent = enabled ? 'hidden today' : 'hidden today · paused';
+  renderQuota();
 }
 
-function render({ settings, keyStatus, stats }: Pick<LocalStore, 'settings' | 'keyStatus' | 'stats'>): void {
+// ---------------------------------------------------------------------------
+// Daily limit (free mode only: no own key)
+// ---------------------------------------------------------------------------
+
+let quota: QuotaState | null = null;
+let keyless = true;
+
+/** "in 6 h", or "in under an hour". */
+function resetsIn(resetAt: number, now = Date.now()): string {
+  const hours = (resetAt - now) / 3_600_000;
+  return hours < 1 ? 'in under an hour' : `in ${Math.round(hours)} h`;
+}
+
+function renderQuota(): void {
+  const show = !!quota && keyless && master.getAttribute('aria-checked') === 'true' && quotaExhausted(quota);
+  quotaCard.hidden = !show;
+  if (show) quotaReset.textContent = resetsIn(quota!.resetAt);
+}
+
+/** The server can point at a newer page; only https is accepted from it. */
+function upgradeUrl(): string {
+  const fromServer = quota?.upgradeUrl;
+  return fromServer && /^https:\/\//.test(fromServer) ? fromServer : UPGRADE_URL;
+}
+
+$<HTMLButtonElement>('upgrade').addEventListener('click', () => {
+  void chrome.tabs.create({ url: upgradeUrl() });
+  window.close();
+});
+
+$<HTMLButtonElement>('turn-off').addEventListener('click', () => {
+  renderMaster(false);
+  void save((s) => ({ ...s, enabled: false }));
+  master.focus();
+});
+
+// Keeps "resets in N h" current while the popup stays open.
+setInterval(renderQuota, 60_000);
+
+function render({ settings, keyStatus, stats, quota: q }: Pick<LocalStore, 'settings' | 'keyStatus' | 'stats' | 'quota'>): void {
   mutes = settings.mutes;
+  quota = q;
+  keyless = keyStatus === 'unset';
   renderList();
   renderMaster(settings.enabled);
   count.textContent = new Intl.NumberFormat().format(stats.hidden);
@@ -157,7 +202,7 @@ function render({ settings, keyStatus, stats }: Pick<LocalStore, 'settings' | 'k
 }
 
 async function refresh(): Promise<void> {
-  render(await readPublic(['settings', 'keyStatus', 'stats']));
+  render(await readPublic(['settings', 'keyStatus', 'stats', 'quota']));
 }
 
 // ---------------------------------------------------------------------------
@@ -208,7 +253,7 @@ $<HTMLButtonElement>('settings').addEventListener('click', () => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.settings || changes.keyStatus || changes.stats)) void refresh();
+  if (area === 'local' && (changes.settings || changes.keyStatus || changes.stats || changes.quota)) void refresh();
 });
 
 void refresh();

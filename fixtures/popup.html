@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Popup fixture</title>
+    <!--
+      Renders the built popup (dist/popup.html + popup.js) in an iframe with a mocked chrome.storage,
+      so its states can be checked without loading the extension. Needs `npm run build` first.
+      Theme follows prefers-color-scheme, like the real popup.
+    -->
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        display: flex;
+        gap: 24px;
+        align-items: flex-start;
+        background: #6b6f76;
+        font: 12px/1.4 ui-sans-serif, system-ui, sans-serif;
+      }
+      iframe {
+        width: 320px;
+        height: 470px;
+        border: 0;
+        border-radius: 10px;
+        box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+        background: transparent;
+      }
+      .rig {
+        display: grid;
+        gap: 6px;
+        width: 200px;
+        padding: 12px;
+        border-radius: 12px;
+        background: #111214;
+        color: #e6e6e6;
+      }
+      .rig button {
+        font: inherit;
+        color: inherit;
+        padding: 5px 6px;
+        border-radius: 6px;
+        border: 1px solid #2a2c30;
+        background: #1a1b1e;
+        cursor: pointer;
+        text-align: left;
+      }
+      .rig button[aria-pressed="true"] {
+        background: #2d3150;
+        border-color: #4b5280;
+      }
+      .rig output {
+        color: #9aa0a6;
+        font-family: ui-monospace, monospace;
+        font-size: 11px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <iframe id="popup" title="Popup"></iframe>
+    <aside class="rig" aria-label="Fixture controls">
+      <button id="quota" aria-pressed="true">Daily limit reached</button>
+      <button id="soon" aria-pressed="false">Resets in 20 min</button>
+      <button id="rejected" aria-pressed="false">Own key rejected</button>
+      <button id="reload">Reload popup</button>
+      <output id="out"></output>
+    </aside>
+
+    <script>
+      const HOUR = 3_600_000;
+      const store = {
+        settings: {
+          enabled: true,
+          sensitivity: 'balanced',
+          scanImages: true,
+          mutes: [
+            { id: 'spoilers:gta 6', label: 'GTA 6 spoilers', enabled: true },
+            { id: 'spoilers:severance', label: 'Severance spoilers', enabled: true },
+            { id: 'topic:crypto', label: 'crypto', enabled: false },
+          ],
+        },
+        keyStatus: 'unset',
+        stats: { day: '', hidden: 37 },
+        quota: { used: 1_104_220, limit: 1_100_000, resetAt: Date.now() + 6 * HOUR + 5 * 60_000, exhausted: true },
+      };
+      const listeners = new Set();
+      const out = document.getElementById('out');
+      const log = (s) => (out.textContent = s);
+
+      // The popup's view of chrome.*: storage.local, onChanged, tabs.create, openOptionsPage.
+      window.__makeChrome = (win) => {
+        const today = new Date();
+        store.stats.day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+        const pick = (keys) => {
+          const list = keys == null ? Object.keys(store) : Array.isArray(keys) ? keys : [keys];
+          return Object.fromEntries(list.filter((k) => k in store).map((k) => [k, structuredClone(store[k])]));
+        };
+        listeners.clear();
+        return {
+          runtime: { id: 'fixture', openOptionsPage: async () => log('would open the options page') },
+          tabs: { create: async ({ url }) => log(`would open ${url} in a new tab`) },
+          storage: {
+            local: {
+              get: async (keys) => pick(keys),
+              async set(obj) {
+                const changes = {};
+                for (const [k, v] of Object.entries(obj)) {
+                  changes[k] = { oldValue: store[k], newValue: v };
+                  store[k] = structuredClone(v);
+                }
+                if (obj.settings) log(`settings.enabled = ${obj.settings.enabled}`);
+                for (const fn of listeners) fn(changes, 'local');
+              },
+            },
+            onChanged: { addListener: (fn) => listeners.add(fn), removeListener: (fn) => listeners.delete(fn) },
+          },
+        };
+      };
+
+      const frame = document.getElementById('popup');
+      async function load() {
+        const html = await (await fetch('../dist/popup.html', { cache: 'no-store' })).text();
+        const head = '<head><base href="../dist/"><script>window.chrome = parent.__makeChrome(window); window.close = () => parent.document.getElementById("out").textContent += "\\n(popup would close)";<\/script>';
+        frame.srcdoc = html.replace('<head>', head);
+      }
+
+      const toggle = (id, fn) =>
+        document.getElementById(id).addEventListener('click', (e) => {
+          const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+          e.currentTarget.setAttribute('aria-pressed', String(on));
+          fn(on);
+          store.settings.enabled = true;
+          load();
+        });
+      toggle('quota', (on) => (store.quota.exhausted = on));
+      toggle('soon', (on) => (store.quota.resetAt = Date.now() + (on ? 20 * 60_000 : 6 * HOUR + 5 * 60_000)));
+      toggle('rejected', (on) => (store.keyStatus = on ? 'rejected' : 'unset'));
+      document.getElementById('reload').addEventListener('click', () => {
+        store.settings.enabled = true;
+        load();
+      });
+      load();
+    </script>
+  </body>
+</html>
