@@ -1,4 +1,4 @@
-// Minimal Jev HTTP client on plain fetch. Shared by the service worker and the eval harness.
+// Minimal Jev HTTP client on plain fetch. Shared by the service worker, the server and the eval harness.
 // Never logs or embeds the API key in errors.
 
 import type { FailureReason, JevRequest, JevResponse } from './types';
@@ -23,6 +23,8 @@ export class JevError extends Error {
 
 export interface CallOptions {
   apiKey: string;
+  /** Defaults to JEV_ENDPOINT; the server overrides it in tests. */
+  endpoint?: string;
   timeoutMs?: number;
   /** Sends `TypeSafe-Danger-Zone-Images: true` (experimental image input). */
   images?: boolean;
@@ -63,7 +65,7 @@ export async function callJev(body: JevRequest, opts: CallOptions): Promise<Call
   const started = performance.now();
   let res: Response;
   try {
-    res = await fetch(JEV_ENDPOINT, { method: 'POST', headers, body: JSON.stringify(body), signal });
+    res = await fetch(opts.endpoint ?? JEV_ENDPOINT, { method: 'POST', headers, body: JSON.stringify(body), signal });
   } catch (err) {
     if (timeout.aborted) throw new JevError('timeout', 'Jev request timed out');
     throw new JevError('network', `Network error${err instanceof Error ? `: ${err.message}` : ''}`);

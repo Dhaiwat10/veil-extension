@@ -144,6 +144,44 @@ export interface JevResponse {
 }
 
 // ---------------------------------------------------------------------------
+// Our server (server/): POST {NSA_SERVER_URL}/v1/classify, used when no own key is set
+// ---------------------------------------------------------------------------
+
+/** Today's free allowance for one install, metered in Jev input tokens. `resetAt` is epoch ms (next 00:00 UTC). */
+export interface Quota {
+  used: number;
+  limit: number;
+  resetAt: number;
+}
+
+export interface ServerClassifyRequest {
+  /** Random UUID created on first run. */
+  install: string;
+  post: ClassifierInput;
+  /** Muted items' labels exactly as typed; the server builds their presets with presetForLabel. */
+  topics: string[];
+  /** Up to two prepared images (src/images.ts). */
+  images?: JevImageAsset[];
+}
+
+export interface ServerClassifyResponse {
+  /** Keyed by preset id (`presetForLabel(label).id`). */
+  scores: Record<string, Scores>;
+  quota: Quota;
+  /** False when images were sent but the server fell back to a text-only request. */
+  images: boolean;
+}
+
+export type ServerError =
+  | { error: 'daily_limit'; quota: Quota; upgradeUrl?: string }
+  | { error: 'busy' }
+  | { error: 'rate_limited' }
+  | { error: 'bad_request'; detail: string }
+  | { error: 'upstream'; reason: FailureReason }
+  | { error: 'not_found' }
+  | { error: 'internal' };
+
+// ---------------------------------------------------------------------------
 // Storage
 // ---------------------------------------------------------------------------
 

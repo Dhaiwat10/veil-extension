@@ -1,0 +1,250 @@
+// POST /v1/classify: validation → limits → buildRequest → Jev → parseResponses → scores + quota.
+//
+// A pure function of (request, deps), so tests run it with in-memory counters and a stubbed Jev.
+// Request building lives here, not in the extension, so a leaked install id cannot run arbitrary
+// prompts on our key; the prompts themselves are the extension's (src/classifier.ts, src/presets).
+//
+// Privacy: logs hold counts, status codes and latency only. Never post text, topics or images.
+
+import { buildRequest, parseResponses } from '../../src/classifier';
+import { JevError, JEV_ENDPOINT, callJevWithRetry } from '../../src/jev';
+import { presetForLabel } from '../../src/presets';
+import type { ClassifierInput, JevImageAsset, JevRequest, JevResponse, Preset, Quota, ServerClassifyResponse, ServerError } from '../../src/types';
+import { nextUtcMidnight, utcDay, type Counter } from './counter';
+import { MAX_BODY_BYTES, ValidationError, validate } from './validate';
+
+export interface Config {
+  apiKey: string;
+  jevEndpoint: string;
+  installDailyTokens: number;
+  globalDailyUsd: number;
+  pricePerMTok: number;
+  maxTopics: number;
+  upgradeUrl: string;
+}
+
+export interface Deps {
+  config: Config;
+  counters: { install(id: string): Counter; global(): Counter };
+  /** Per-IP burst check; resolves false when over the limit. Absent (local dev) means no limit. */
+  rateLimit?: (key: string) => Promise<boolean>;
+  /** Lets work finish after the response (Cloudflare's ctx.waitUntil). Awaited inline when absent. */
+  waitUntil?: (p: Promise<unknown>) => void;
+  now?: () => number;
+  log?: (entry: LogEntry) => void;
+}
+
+/** Counts, status and latency only. */
+export type LogEntry = Record<string, string | number | boolean>;
+
+/** Used only if Jev's response has no `usage`: measured ~1,000 tokens per text post, +~220 per extra topic. */
+const ESTIMATE = { base: 1000, perTopic: 220, perImage: 1500 } as const;
+
+const num = (v: string | undefined, fallback: number) => {
+  const n = Number(v);
+  return v !== undefined && v.trim() !== '' && Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+
+export interface Env {
+  TYPESAFE_API_KEY?: string;
+  JEV_ENDPOINT?: string;
+  INSTALL_DAILY_TOKENS?: string;
+  GLOBAL_DAILY_USD?: string;
+  PRICE_PER_MTOK?: string;
+  MAX_TOPICS?: string;
+  UPGRADE_URL?: string;
+}
+
+export function configFromEnv(env: Env): Config {
+  return {
+    apiKey: env.TYPESAFE_API_KEY?.trim() ?? '',
+    jevEndpoint: env.JEV_ENDPOINT?.trim() || JEV_ENDPOINT,
+    installDailyTokens: num(env.INSTALL_DAILY_TOKENS, 1_100_000),
+    globalDailyUsd: num(env.GLOBAL_DAILY_USD, 50),
+    pricePerMTok: num(env.PRICE_PER_MTOK, 0.042),
+    maxTopics: Math.max(1, Math.floor(num(env.MAX_TOPICS, 6))),
+    upgradeUrl: env.UPGRADE_URL?.trim() ?? '',
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Responses
+// ---------------------------------------------------------------------------
+
+function cors(request: Request): Record<string, string> {
+  const origin = request.headers.get('Origin') ?? '';
+  // Requests come from the extension's service worker with host permission, so CORS rarely
+  // applies; when it does, only extension origins are allowed.
+  return origin.startsWith('chrome-extension://') ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
+}
+
+function json(request: Request, body: ServerClassifyResponse | ServerError | { ok: true }, status = 200): Response {
+  return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...cors(request) } });
+}
+
+// ---------------------------------------------------------------------------
+// Jev
+// ---------------------------------------------------------------------------
+
+interface JevOutcome {
+  response: JevResponse;
+  askedImages: boolean;
+  fellBack: boolean;
+}
+
+async function askJev(config: Config, presets: Preset[], post: ClassifierInput, images: JevImageAsset[]): Promise<JevOutcome> {
+  const call = (req: JevRequest, withImages: boolean) =>
+    callJevWithRetry(req, { apiKey: config.apiKey, endpoint: config.jevEndpoint, images: withImages });
+
+  if (images.length) {
+    try {
+      const { response } = await call(buildRequest(presets, post, images), true);
+      return { response, askedImages: true, fellBack: false };
+    } catch (err) {
+      if (err instanceof JevError && err.reason === 'auth') throw err;
+      // Image input is experimental: any other failure retries once as text only, like the extension.
+    }
+  }
+  const { response } = await call(buildRequest(presets, post), false);
+  return { response, askedImages: false, fellBack: images.length > 0 };
+}
+
+function tokensUsed(res: JevResponse, topics: number, images: number): number {
+  const reported = res.usage?.input_tokens;
+  if (typeof reported === 'number' && Number.isFinite(reported) && reported >= 0) return reported;
+  return ESTIMATE.base + ESTIMATE.perTopic * (topics - 1) + ESTIMATE.perImage * images;
+}
+
+// ---------------------------------------------------------------------------
+// Handler
+// ---------------------------------------------------------------------------
+
+export async function handle(request: Request, deps: Deps): Promise<Response> {
+  const started = Date.now();
+  const log = deps.log ?? ((entry: LogEntry) => console.log(JSON.stringify(entry)));
+  const entry: LogEntry = {};
+  const done = (res: Response) => {
+    log({ status: res.status, ms: Date.now() - started, ...entry });
+    return res;
+  };
+
+  try {
+    return done(await route(request, deps, entry));
+  } catch (err) {
+    entry.error = err instanceof Error ? err.name : 'unknown';
+    return done(json(request, { error: 'internal' }, 500));
+  }
+}
+
+async function route(request: Request, deps: Deps, entry: LogEntry): Promise<Response> {
+  const url = new URL(request.url);
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...cors(request),
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Max-Age': '86400',
+      },
+    });
+  }
+  if (request.method === 'GET' && url.pathname === '/health') return json(request, { ok: true });
+  if (url.pathname !== '/v1/classify') return json(request, { error: 'not_found' }, 404);
+  if (request.method !== 'POST') return json(request, { error: 'bad_request', detail: 'use POST' }, 405);
+
+  return classify(request, deps, entry);
+}
+
+async function classify(request: Request, deps: Deps, entry: LogEntry): Promise<Response> {
+  const { config, counters } = deps;
+  const now = (deps.now ?? Date.now)();
+  const day = utcDay(now);
+  const resetAt = nextUtcMidnight(now);
+
+  // Per-IP burst limit. A missing or failing limiter never blocks a request.
+  if (deps.rateLimit) {
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+    let allowed = true;
+    try {
+      allowed = await deps.rateLimit(ip);
+    } catch {
+      entry.ratelimit = 'error';
+    }
+    if (!allowed) return json(request, { error: 'rate_limited' }, 429);
+  }
+
+  // Shape.
+  const declared = Number(request.headers.get('Content-Length') ?? '0');
+  if (declared > MAX_BODY_BYTES) return json(request, { error: 'bad_request', detail: 'body too large' }, 413);
+  const raw = await request.arrayBuffer();
+  if (raw.byteLength > MAX_BODY_BYTES) return json(request, { error: 'bad_request', detail: 'body too large' }, 413);
+  let req;
+  try {
+    req = validate(JSON.parse(new TextDecoder().decode(raw)), config.maxTopics);
+  } catch (err) {
+    const detail = err instanceof ValidationError ? err.message : 'body must be JSON';
+    return json(request, { error: 'bad_request', detail }, 400);
+  }
+
+  // Presets by id; equivalent wordings collapse into one question set.
+  const presets = [...new Map(req.topics.map((label) => presetForLabel(label)).map((p) => [p.id, p])).values()];
+  const images = req.images ?? [];
+  entry.topics = presets.length;
+  entry.images = images.length;
+
+  // Allowance first (reject if already over), then the global ceiling.
+  const install = counters.install(req.install);
+  const used = await install.used(day);
+  const quota = (u: number): Quota => ({ used: u, limit: config.installDailyTokens, resetAt });
+  if (used >= config.installDailyTokens) {
+    entry.limit = 'install';
+    const body: ServerError = { error: 'daily_limit', quota: quota(used) };
+    if (config.upgradeUrl) body.upgradeUrl = config.upgradeUrl;
+    return json(request, body, 429);
+  }
+  const globalCounter = counters.global();
+  const spent = ((await globalCounter.used(day)) * config.pricePerMTok) / 1_000_000;
+  if (spent >= config.globalDailyUsd) {
+    entry.limit = 'global';
+    return json(request, { error: 'busy' }, 503);
+  }
+  if (!config.apiKey) {
+    entry.error = 'no_key';
+    return json(request, { error: 'upstream', reason: 'auth' }, 502);
+  }
+
+  // Jev.
+  let outcome: JevOutcome;
+  const jevStarted = Date.now();
+  try {
+    outcome = await askJev(config, presets, req.post, images);
+  } catch (err) {
+    const reason = err instanceof JevError ? err.reason : 'unknown';
+    entry.jev = reason;
+    if (err instanceof JevError && err.status) entry.jevStatus = err.status;
+    return json(request, { error: 'upstream', reason }, 502);
+  }
+  entry.jevMs = Date.now() - jevStarted;
+  if (outcome.fellBack) entry.fallback = true;
+
+  let scoreList;
+  try {
+    scoreList = parseResponses(outcome.response, presets, outcome.askedImages);
+  } catch {
+    entry.jev = 'bad_response';
+    return json(request, { error: 'upstream', reason: 'bad_response' }, 502);
+  }
+
+  // Meter what Jev actually reported.
+  const tokens = tokensUsed(outcome.response, presets.length, outcome.askedImages ? images.length : 0);
+  entry.tokens = tokens;
+  const afterInstall = install.add(day, tokens);
+  const afterGlobal = globalCounter.add(day, tokens);
+  if (deps.waitUntil) deps.waitUntil(afterGlobal.catch(() => undefined));
+  else await afterGlobal.catch(() => undefined);
+
+  const scores = Object.fromEntries(presets.map((p, i) => [p.id, scoreList[i]!]));
+  return json(request, { scores, quota: quota(await afterInstall), images: outcome.askedImages });
+}

@@ -192,11 +192,22 @@ export function presetForItem(item: MuteItem): Preset {
   return presetForLabel(item.label);
 }
 
-/** Presets for every enabled muted item, without duplicates. Empty means nothing to do. */
-export function activePresets(mutes: readonly MuteItem[]): Preset[] {
+export interface ActiveTopic {
+  /** Exactly what the user typed; the server rebuilds the preset from it. */
+  label: string;
+  preset: Preset;
+}
+
+/** Every enabled muted item with its preset, without duplicates. Empty means nothing to do. */
+export function activeTopics(mutes: readonly MuteItem[]): ActiveTopic[] {
   const seen = new Set<string>();
   return mutes
     .filter((m) => m.enabled)
-    .map(presetForItem)
-    .filter((p) => !seen.has(p.id) && !!seen.add(p.id));
+    .map((m) => ({ label: m.label, preset: presetForItem(m) }))
+    .filter(({ preset }) => !seen.has(preset.id) && !!seen.add(preset.id));
+}
+
+/** Presets for every enabled muted item, without duplicates. Empty means nothing to do. */
+export function activePresets(mutes: readonly MuteItem[]): Preset[] {
+  return activeTopics(mutes).map((t) => t.preset);
 }
