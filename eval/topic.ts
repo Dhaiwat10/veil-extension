@@ -37,7 +37,11 @@ const TWEETS = [
 ];
 
 /** YouTube video listings: [title, channel]. */
-const VIDEOS: Array<[string, string]> = [];
+const VIDEOS: Array<[string, string]> = [
+  ['I let Claude build my whole app in a weekend', 'Fireship Fan'],
+  ['This changes everything (again)', 'Two Minute Papers'],
+  ['Miami in 48 hours: beaches, Cuban coffee and Little Havana', 'Wander Weekly'],
+];
 
 const base = { quoted: '', cardTitle: '', imageAlts: [] };
 const INPUTS: Array<{ label: string; input: ClassifierInput }> = [
