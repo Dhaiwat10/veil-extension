@@ -2,6 +2,7 @@
 // and reports back through `keyStatus`, which drives the status dot. The key is optional: without
 // one, posts are classified by our server under a free daily limit, and no dot is shown.
 
+import { SERVER_URL } from './config';
 import { readApiKey, readPublic, updateSettings } from './storage';
 import { SENSITIVITIES, type KeyStatus, type Sensitivity } from './types';
 
@@ -108,6 +109,13 @@ scanImages.addEventListener('click', () => {
   scanImages.setAttribute('aria-checked', String(next));
   void updateSettings({ scanImages: next });
 });
+
+// ---------------------------------------------------------------------------
+// Footer
+// ---------------------------------------------------------------------------
+
+$<HTMLAnchorElement>('privacy').href = `${SERVER_URL}/privacy`;
+$<HTMLSpanElement>('version').textContent = chrome.runtime.getManifest().version;
 
 // ---------------------------------------------------------------------------
 // Load + live updates
