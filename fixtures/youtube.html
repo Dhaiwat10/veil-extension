@@ -1,0 +1,877 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fixture · YouTube</title>
+
+    <!--
+      Static stand-in for YouTube's markup, for testing the built content script without the live site.
+      Serve the repo root over http (`python3 -m http.server`) and open /fixtures/youtube.html.
+      chrome.runtime / chrome.storage are mocked below with verdicts scripted by item id; no network is used.
+      The element names, ids and classes copy YouTube's as of late 2026; the page itself is one long
+      scroll with a home grid, a Shorts shelf, search results, a watch-page sidebar and comments.
+    -->
+
+    <style>
+      html {
+        --yt-spec-base-background: #ffffff;
+        --yt-spec-raised-background: #ffffff;
+        --yt-spec-text-primary: #0f0f0f;
+        --yt-spec-text-secondary: #606060;
+        --yt-spec-10-percent-layer: rgb(0 0 0 / 0.1);
+        --yt-spec-badge-chip-background: rgb(0 0 0 / 0.05);
+      }
+      html[dark] {
+        --yt-spec-base-background: #0f0f0f;
+        --yt-spec-raised-background: #212121;
+        --yt-spec-text-primary: #f1f1f1;
+        --yt-spec-text-secondary: #aaaaaa;
+        --yt-spec-10-percent-layer: rgb(255 255 255 / 0.1);
+        --yt-spec-badge-chip-background: rgb(255 255 255 / 0.1);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--yt-spec-base-background);
+        color: var(--yt-spec-text-primary);
+        font: 14px/1.4 Roboto, Arial, sans-serif;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      img {
+        display: block;
+      }
+      h3 {
+        margin: 0;
+        font-size: inherit;
+        font-weight: inherit;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+      }
+      ytd-app,
+      ytd-rich-grid-renderer,
+      ytd-rich-item-renderer,
+      ytd-rich-grid-media,
+      ytd-thumbnail,
+      yt-image,
+      ytd-video-meta-block,
+      ytd-channel-name,
+      ytd-video-renderer,
+      ytd-compact-video-renderer,
+      yt-lockup-view-model,
+      yt-lockup-metadata-view-model,
+      yt-content-metadata-view-model,
+      yt-thumbnail-view-model,
+      ytm-shorts-lockup-view-model,
+      ytm-shorts-lockup-view-model-v2,
+      ytd-reel-item-renderer,
+      ytd-comments,
+      ytd-comment-thread-renderer,
+      ytd-comment-view-model,
+      ytd-comment-replies-renderer,
+      ytd-expander,
+      yt-attributed-string,
+      yt-formatted-string,
+      ytd-rich-shelf-renderer,
+      ytd-item-section-renderer,
+      ytd-watch-flexy {
+        display: block;
+      }
+
+      /* Masthead */
+      #masthead {
+        position: sticky;
+        top: 0;
+        z-index: 2020;
+        height: 56px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 0 16px;
+        background: var(--yt-spec-base-background);
+      }
+      #logo {
+        font-weight: 700;
+        letter-spacing: -0.5px;
+        font-size: 18px;
+      }
+      #logo span {
+        display: inline-block;
+        width: 28px;
+        height: 20px;
+        margin-right: 4px;
+        vertical-align: -3px;
+        border-radius: 6px;
+        background: #ff0033;
+      }
+      #search {
+        flex: 0 1 560px;
+        margin: 0 auto;
+        height: 40px;
+        border: 1px solid var(--yt-spec-10-percent-layer);
+        border-radius: 40px;
+        padding: 0 16px;
+        display: flex;
+        align-items: center;
+        color: var(--yt-spec-text-secondary);
+      }
+      .page {
+        padding: 0 24px 120px;
+        max-width: 1400px;
+        margin: 0 auto;
+      }
+      .fixture-label {
+        margin: 28px 0 12px;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--yt-spec-text-secondary);
+      }
+
+      /* Thumbnails */
+      ytd-thumbnail,
+      yt-thumbnail-view-model {
+        position: relative;
+      }
+      ytd-thumbnail a#thumbnail {
+        display: block;
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      ytd-thumbnail img,
+      yt-thumbnail-view-model img {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        background: var(--yt-spec-badge-chip-background);
+      }
+      .ytThumbnailViewModelImage {
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .time-status,
+      .badge-shape-wiz__text {
+        position: absolute;
+        right: 8px;
+        bottom: 8px;
+        padding: 1px 4px;
+        border-radius: 4px;
+        background: rgb(0 0 0 / 0.6);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      #hover-overlays {
+        position: absolute;
+        right: 6px;
+        top: 6px;
+        display: none;
+        gap: 4px;
+        flex-direction: column;
+      }
+      #hover-overlays span {
+        width: 28px;
+        height: 28px;
+        border-radius: 4px;
+        background: rgb(0 0 0 / 0.6);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+      }
+      [data-yt-hover] #hover-overlays {
+        display: flex;
+      }
+
+      /* Home grid */
+      ytd-rich-grid-renderer #contents {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 40px 16px;
+      }
+      #details {
+        display: flex;
+        gap: 12px;
+        margin-top: 12px;
+      }
+      #avatar-link img,
+      .yt-lockup-metadata-view-model__avatar img,
+      #author-thumbnail img,
+      #channel-thumbnail img {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+      }
+      #meta {
+        flex: 1;
+        min-width: 0;
+      }
+      #video-title,
+      .yt-lockup-metadata-view-model__title {
+        font-size: 16px;
+        line-height: 22px;
+        font-weight: 500;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      ytd-video-meta-block,
+      yt-content-metadata-view-model,
+      .secondary-metadata {
+        color: var(--yt-spec-text-secondary);
+        margin-top: 4px;
+      }
+      .inline-metadata-item + .inline-metadata-item::before {
+        content: " • ";
+      }
+      #menu button,
+      .yt-lockup-metadata-view-model__menu-button button {
+        all: unset;
+        width: 24px;
+        height: 24px;
+        text-align: center;
+        cursor: pointer;
+      }
+      .yt-lockup-view-model--vertical .yt-lockup-view-model__metadata {
+        margin-top: 12px;
+      }
+      yt-lockup-metadata-view-model {
+        display: flex;
+        gap: 12px;
+      }
+      .yt-lockup-metadata-view-model__text-container {
+        flex: 1;
+        min-width: 0;
+      }
+      .yt-content-metadata-view-model__delimiter {
+        margin: 0 4px;
+      }
+
+      /* Shorts shelf */
+      ytd-rich-shelf-renderer #contents {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: 16px;
+      }
+      ytd-rich-shelf-renderer h2 {
+        font-size: 20px;
+        margin: 0 0 16px;
+      }
+      .shortsLockupViewModelHostThumbnailContainer {
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .shortsLockupViewModelHostThumbnailContainer img,
+      ytd-reel-item-renderer ytd-thumbnail img {
+        width: 100%;
+        aspect-ratio: 9 / 16;
+        object-fit: cover;
+      }
+      .shortsLockupViewModelHostMetadataTitle {
+        margin-top: 8px;
+        font-size: 16px;
+        font-weight: 500;
+      }
+      .shortsLockupViewModelHostMetadataSubhead,
+      ytd-reel-item-renderer #metadata-line {
+        color: var(--yt-spec-text-secondary);
+      }
+
+      /* Search results */
+      ytd-video-renderer #dismissible {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      ytd-video-renderer ytd-thumbnail {
+        flex: none;
+        width: 500px;
+        max-width: 45%;
+      }
+      ytd-video-renderer .text-wrapper {
+        flex: 1;
+        min-width: 0;
+      }
+      ytd-video-renderer #video-title {
+        font-size: 18px;
+        line-height: 26px;
+        font-weight: 400;
+      }
+      #channel-info {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 12px 0;
+        color: var(--yt-spec-text-secondary);
+      }
+      #channel-info img {
+        width: 24px;
+        height: 24px;
+      }
+      .metadata-snippet-container {
+        color: var(--yt-spec-text-secondary);
+        font-size: 12px;
+      }
+
+      /* Watch page */
+      ytd-watch-flexy {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 402px;
+        gap: 24px;
+      }
+      #player {
+        aspect-ratio: 16 / 9;
+        border-radius: 12px;
+        overflow: hidden;
+        background: #000;
+        position: relative;
+      }
+      #player img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        opacity: 0.85;
+      }
+      #watch-title {
+        font-size: 20px;
+        font-weight: 600;
+        margin: 12px 0 24px;
+      }
+      ytd-compact-video-renderer #dismissible,
+      .yt-lockup-view-model--horizontal {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      ytd-compact-video-renderer ytd-thumbnail,
+      .yt-lockup-view-model--horizontal .yt-lockup-view-model__content-image {
+        flex: none;
+        width: 168px;
+      }
+      ytd-compact-video-renderer ytd-thumbnail a#thumbnail,
+      .yt-lockup-view-model--horizontal .ytThumbnailViewModelImage {
+        border-radius: 8px;
+      }
+      ytd-compact-video-renderer #video-title,
+      .yt-lockup-view-model--horizontal .yt-lockup-metadata-view-model__title {
+        font-size: 14px;
+        line-height: 20px;
+      }
+      ytd-compact-video-renderer .details,
+      .yt-lockup-view-model--horizontal .yt-lockup-view-model__metadata {
+        flex: 1;
+        min-width: 0;
+        font-size: 12px;
+      }
+      .yt-lockup-view-model--horizontal .yt-lockup-metadata-view-model__avatar {
+        display: none;
+      }
+
+      /* Comments */
+      ytd-comments h2 {
+        font-size: 20px;
+        margin: 0 0 24px;
+      }
+      ytd-comment-view-model #body {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      ytd-comment-view-model #author-thumbnail button {
+        all: unset;
+      }
+      #header-author {
+        display: flex;
+        gap: 6px;
+        align-items: baseline;
+        font-size: 13px;
+      }
+      #author-text {
+        font-weight: 500;
+      }
+      #published-time-text {
+        color: var(--yt-spec-text-secondary);
+        font-size: 12px;
+      }
+      #content-text {
+        margin-top: 2px;
+        white-space: pre-wrap;
+      }
+      #action-buttons {
+        margin-top: 4px;
+        color: var(--yt-spec-text-secondary);
+        font-size: 12px;
+        display: flex;
+        gap: 16px;
+      }
+      #replies {
+        margin-left: 56px;
+      }
+      ytd-comment-replies-renderer ytd-comment-view-model #author-thumbnail img {
+        width: 24px;
+        height: 24px;
+      }
+
+      /* YouTube's shared inline preview layer, mounted outside the listing. */
+      ytd-video-preview {
+        position: absolute;
+        z-index: 100;
+        display: none;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+        background: #000;
+      }
+      ytd-video-preview[active] {
+        display: block;
+      }
+      ytd-video-preview img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      ytd-video-preview span {
+        position: absolute;
+        left: 8px;
+        bottom: 8px;
+        color: #fff;
+        font-size: 12px;
+        background: #c00;
+        padding: 1px 6px;
+        border-radius: 4px;
+      }
+
+      /* Fixture controls: test tooling only, not part of the extension. */
+      .rig {
+        position: fixed;
+        right: 16px;
+        bottom: 16px;
+        z-index: 3000;
+        display: grid;
+        gap: 8px;
+        width: 260px;
+        padding: 12px;
+        border-radius: 12px;
+        background: #111214;
+        color: #e6e6e6;
+        font: 12px/1.4 ui-sans-serif, system-ui, sans-serif;
+        box-shadow: 0 8px 30px rgb(0 0 0 / 0.35);
+      }
+      .rig .seg {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 4px;
+      }
+      .rig button {
+        padding: 5px 6px;
+        border-radius: 6px;
+        border: 1px solid #2a2c30;
+        background: #1a1b1e;
+        cursor: pointer;
+      }
+      .rig button[aria-pressed="true"] {
+        background: #2d3150;
+        border-color: #4b5280;
+      }
+      .rig output {
+        display: block;
+        color: #9aa0a6;
+        font-family: ui-monospace, monospace;
+        font-size: 11px;
+        white-space: pre-wrap;
+        max-height: 220px;
+        overflow: auto;
+      }
+      @media (max-width: 900px) {
+        ytd-watch-flexy {
+          grid-template-columns: 1fr;
+        }
+        ytd-video-renderer #dismissible {
+          flex-direction: column;
+        }
+        ytd-video-renderer ytd-thumbnail {
+          width: 100%;
+          max-width: none;
+        }
+        .page {
+          padding: 0 16px 280px;
+        }
+        .rig {
+          width: auto;
+          left: 16px;
+        }
+      }
+    </style>
+
+    <script>
+      // ---------------------------------------------------------------------
+      // chrome.* mock: verdicts scripted by item id, after 300–600 ms.
+      // ---------------------------------------------------------------------
+      (() => {
+        const media = { kind: 'media', blur: { photo: true, video: false, card: false } };
+        const SCRIPT = {
+          'yt:cl3arVlog01': { kind: 'clear' },
+          'yt:gta6EndExpl': { kind: 'spoiler' },
+          'yt:gta6Review1': media,
+          'yt:gta6Bench01': media,
+          'yt:lockSpoil01': { kind: 'spoiler' },
+          'yt:lockClear01': { kind: 'clear' },
+          'yt:lockError01': { kind: 'error', reason: 'timeout' },
+          'yt:lockMedia01': media,
+          'yt:shrtSpoil01': { kind: 'spoiler' },
+          'yt:shrtClear01': { kind: 'clear' },
+          'yt:reelSpoil01': { kind: 'spoiler' },
+          'yt:srchSpoil01': { kind: 'spoiler' },
+          'yt:srchClear01': { kind: 'clear' },
+          'yt:srchMedia01': media,
+          'yt:sideSpoil01': { kind: 'spoiler' },
+          'yt:sideClear01': { kind: 'clear' },
+          'yt:sideMedia01': media,
+          'yt:recyclSpo01': { kind: 'spoiler' },
+          'yt:navSpoil001': { kind: 'spoiler' },
+          'yt:navClear001': { kind: 'clear' },
+          'yt:navMedia001': media,
+          'ytc:UgxThread01': { kind: 'spoiler' },
+          'ytc:UgxThread01.Reply01': { kind: 'clear' },
+          'ytc:UgxThread02': { kind: 'clear' },
+        };
+        const RANDOM = [{ kind: 'clear' }, { kind: 'spoiler' }, media];
+
+        const store = {
+          settings: { sensitivity: 'balanced', scanImages: true, mutes: [{ id: 'gta6', kind: 'gta6', label: 'GTA 6 spoilers', enabled: true }] },
+          keyStatus: 'verified',
+          stats: { day: '', hidden: 0 },
+        };
+        const listeners = new Set();
+        const reveals = new Set();
+        const stats = { requests: 0, log: [] };
+
+        const pick = (keys) => {
+          const list = keys == null ? Object.keys(store) : Array.isArray(keys) ? keys : [keys];
+          return Object.fromEntries(list.filter((k) => k in store).map((k) => [k, structuredClone(store[k])]));
+        };
+
+        const runtime = {
+          id: 'fixture',
+          async sendMessage(msg) {
+            if (!runtime.id) throw new Error('Extension context invalidated.');
+            if (msg.type === 'setReveal') {
+              msg.revealed ? reveals.add(msg.id) : reveals.delete(msg.id);
+              return { ok: true };
+            }
+            if (msg.type === 'classify') {
+              stats.requests++;
+              const t = msg.item;
+              const flags = `${t.media.hasPhoto ? 'P' : '-'}${t.imageUrls.length ? 'I' : '-'}`;
+              stats.log.unshift(`${t.id} ${t.kind} ${flags} ${t.author || '?'} “${(t.title || t.text).slice(0, 24)}”${t.title && t.text ? ' +text' : ''}`);
+              stats.log.length = Math.min(stats.log.length, 6);
+              window.dispatchEvent(new Event('fixture:stats'));
+              await new Promise((r) => setTimeout(r, 300 + Math.random() * 300));
+              let n = 0;
+              for (const c of t.id) n = (n * 31 + c.charCodeAt(0)) >>> 0;
+              const verdict = SCRIPT[t.id] ?? RANDOM[n % RANDOM.length];
+              return { verdict, revealed: reveals.has(t.id) };
+            }
+          },
+        };
+
+        const mock = {
+          runtime,
+          storage: {
+            local: {
+              async get(keys) {
+                return pick(keys);
+              },
+              async set(obj) {
+                const changes = {};
+                for (const [k, v] of Object.entries(obj)) {
+                  changes[k] = { oldValue: store[k], newValue: v };
+                  store[k] = v;
+                }
+                for (const fn of listeners) fn(changes, 'local');
+              },
+            },
+            onChanged: {
+              addListener: (fn) => listeners.add(fn),
+              removeListener: (fn) => listeners.delete(fn),
+            },
+          },
+        };
+        Object.defineProperty(window, 'chrome', { value: mock, configurable: true, writable: true });
+        window.__fixture = { store, stats, mock };
+      })();
+    </script>
+
+    <!-- The built extension, loaded the way Chrome injects it: CSS first, script before the body exists. -->
+    <link rel="stylesheet" href="../dist/eye.css" />
+    <link rel="stylesheet" href="../dist/youtube.css" />
+    <script src="../dist/youtube.js"></script>
+  </head>
+
+  <body>
+    <ytd-app>
+      <div id="masthead"><div id="logo"><span></span>YouTube</div><div id="search">Search</div></div>
+      <div class="page">
+        <p class="fixture-label">Home · ytd-rich-grid-media and yt-lockup-view-model</p>
+        <ytd-rich-grid-renderer><div id="contents"></div></ytd-rich-grid-renderer>
+
+        <p class="fixture-label">Shorts shelf · ytm-shorts-lockup-view-model(-v2), ytd-reel-item-renderer</p>
+        <ytd-rich-shelf-renderer is-shorts><h2>Shorts</h2><div id="contents"></div></ytd-rich-shelf-renderer>
+
+        <p class="fixture-label">Search · ytd-video-renderer</p>
+        <ytd-item-section-renderer id="search-results"><div id="contents"></div></ytd-item-section-renderer>
+
+        <p class="fixture-label">Watch page · sidebar and comments</p>
+        <ytd-watch-flexy>
+          <div id="primary">
+            <div id="player"><img src="img/coast.svg" alt="" /></div>
+            <h1 id="watch-title">Coastal drive at golden hour, 4K (the video you're watching is never blurred)</h1>
+            <ytd-comments id="comments"><h2>3 Comments</h2><ytd-item-section-renderer><div id="contents"></div></ytd-item-section-renderer></ytd-comments>
+          </div>
+          <div id="secondary"><div id="related"><div id="items"></div></div></div>
+        </ytd-watch-flexy>
+      </div>
+    </ytd-app>
+    <ytd-video-preview id="video-preview"><div id="inline-preview-player"><img alt="" /><span>preview playing</span></div></ytd-video-preview>
+
+    <aside class="rig" aria-label="Fixture controls">
+      <div class="seg">
+        <button id="dark" aria-pressed="false">Dark</button>
+        <button id="recycle">Recycle</button>
+        <button id="navigate">Navigate</button>
+        <button id="hoverlog" aria-pressed="false">Hover log</button>
+        <button id="kill">Invalidate</button>
+        <button id="add">Add</button>
+      </div>
+      <output id="out"></output>
+    </aside>
+
+    <script>
+      // ---------------------------------------------------------------------
+      // Content. Titles and plot beats are invented for testing.
+      // ---------------------------------------------------------------------
+      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      const handle = (ch) => '@' + ch.replace(/\W+/g, '').toLowerCase();
+      const avatar = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"><rect width="36" height="36" fill="${color}"/></svg>`)}`;
+      const COLORS = ['#f59e0b', '#ec4899', '#8b5cf6', '#10b981', '#ef4444', '#3b82f6', '#14b8a6', '#64748b'];
+      const color = (s) => COLORS[[...s].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length];
+
+      function ytdThumbnail(v, href = `/watch?v=${v.id}&pp=ygUFZ3RhIDY%3D`) {
+        return `<ytd-thumbnail use-hovered-property class="style-scope"><a id="thumbnail" class="yt-simple-endpoint inline-block style-scope ytd-thumbnail" aria-hidden="true" tabindex="-1" href="${href}"><yt-image class="style-scope ytd-thumbnail"><img alt="" class="yt-core-image yt-core-image--fill-parent-width yt-core-image--loaded" src="${v.img}"></yt-image><div id="overlays" class="style-scope ytd-thumbnail"><ytd-thumbnail-overlay-time-status-renderer><span class="time-status">${v.dur}</span></ytd-thumbnail-overlay-time-status-renderer></div><div id="hover-overlays" class="style-scope ytd-thumbnail"><span title="Watch later">⏱</span><span title="Add to queue">≡</span></div></a></ytd-thumbnail>`;
+      }
+
+      const channelName = (v) =>
+        `<ytd-channel-name id="channel-name" class="style-scope ytd-video-meta-block"><div id="container"><div id="text-container"><yt-formatted-string id="text" class="style-scope ytd-channel-name" title="${esc(v.ch)}"><a class="yt-simple-endpoint style-scope yt-formatted-string" href="/${handle(v.ch)}">${esc(v.ch)}</a></yt-formatted-string></div></div></ytd-channel-name>`;
+
+      function richGridMedia(v) {
+        return `<ytd-rich-item-renderer class="style-scope ytd-rich-grid-renderer" items-per-row="4"><div id="content" class="style-scope ytd-rich-item-renderer"><ytd-rich-grid-media class="style-scope ytd-rich-item-renderer"><div id="dismissible" class="style-scope ytd-rich-grid-media">${ytdThumbnail(v)}<div id="details" class="style-scope ytd-rich-grid-media"><a id="avatar-link" class="yt-simple-endpoint style-scope ytd-rich-grid-media" href="/${handle(v.ch)}" title="${esc(v.ch)}"><yt-img-shadow><img alt="" src="${avatar(color(v.ch))}"></yt-img-shadow></a><div id="meta" class="style-scope ytd-rich-grid-media"><h3 class="style-scope ytd-rich-grid-media"><a id="video-title-link" class="yt-simple-endpoint focus-on-expand style-scope ytd-rich-grid-media" aria-label="${esc(v.title)} by ${esc(v.ch)} ${v.views} views ${v.ago}" title="${esc(v.title)}" href="/watch?v=${v.id}"><yt-formatted-string id="video-title" class="style-scope ytd-rich-grid-media">${esc(v.title)}</yt-formatted-string></a></h3><ytd-video-meta-block class="grid style-scope ytd-rich-grid-media"><div id="metadata" class="style-scope ytd-video-meta-block"><div id="byline-container" class="style-scope ytd-video-meta-block">${channelName(v)}</div><div id="metadata-line" class="style-scope ytd-video-meta-block"><span class="inline-metadata-item style-scope ytd-video-meta-block">${v.views} views</span><span class="inline-metadata-item style-scope ytd-video-meta-block">${v.ago}</span></div></div></ytd-video-meta-block></div><div id="menu" class="style-scope ytd-rich-grid-media"><button aria-label="Action menu">⋮</button></div></div></div></ytd-rich-grid-media></div></ytd-rich-item-renderer>`;
+      }
+
+      function lockup(v, horizontal = false) {
+        const dir = horizontal ? 'horizontal' : 'vertical';
+        const inner = `<div class="yt-lockup-view-model yt-lockup-view-model--${dir} content-id-${v.id}"><a href="/watch?v=${v.id}" class="yt-lockup-view-model__content-image" tabindex="-1" aria-hidden="true"><yt-thumbnail-view-model class="ytThumbnailViewModelHost ytThumbnailViewModelAspectRatio16By9"><div class="ytThumbnailViewModelImage"><img class="ytCoreImageHost ytCoreImageFillParentWidth ytCoreImageLoaded" alt="" src="${v.img}"></div><yt-thumbnail-overlay-badge-view-model class="ytThumbnailOverlayBadgeViewModelHost"><yt-thumbnail-badge-view-model><badge-shape class="badge-shape-wiz badge-shape-wiz--thumbnail-default"><div class="badge-shape-wiz__text">${v.dur}</div></badge-shape></yt-thumbnail-badge-view-model></yt-thumbnail-overlay-badge-view-model></yt-thumbnail-view-model></a><div class="yt-lockup-view-model__metadata"><yt-lockup-metadata-view-model class="yt-lockup-metadata-view-model yt-lockup-metadata-view-model--standard"><div class="yt-lockup-metadata-view-model__avatar"><yt-decorated-avatar-view-model><yt-avatar-shape><img alt="" src="${avatar(color(v.ch))}"></yt-avatar-shape></yt-decorated-avatar-view-model></div><div class="yt-lockup-metadata-view-model__text-container"><h3 class="yt-lockup-metadata-view-model__heading-reset" title="${esc(v.title)}"><a href="/watch?v=${v.id}" class="yt-lockup-metadata-view-model__title" aria-label="${esc(v.title)} ${v.dur}"><span class="yt-core-attributed-string yt-core-attributed-string--white-space-pre-wrap" role="text">${esc(v.title)}</span></a></h3><div class="yt-lockup-metadata-view-model__metadata"><yt-content-metadata-view-model class="yt-content-metadata-view-model"><div class="yt-content-metadata-view-model__metadata-row"><span class="yt-core-attributed-string yt-content-metadata-view-model__metadata-text" role="text"><a class="yt-core-attributed-string__link" href="/${handle(v.ch)}">${esc(v.ch)}</a></span></div><div class="yt-content-metadata-view-model__metadata-row"><span class="yt-core-attributed-string yt-content-metadata-view-model__metadata-text">${v.views} views</span><span class="yt-content-metadata-view-model__delimiter" aria-hidden="true">•</span><span class="yt-core-attributed-string yt-content-metadata-view-model__metadata-text">${v.ago}</span></div></yt-content-metadata-view-model></div></div><div class="yt-lockup-metadata-view-model__menu-button"><button-view-model><button aria-label="More actions" style="all:unset;cursor:pointer">⋮</button></button-view-model></div></yt-lockup-metadata-view-model></div></div>`;
+        const el = `<yt-lockup-view-model class="ytd-rich-item-renderer lockup">${inner}</yt-lockup-view-model>`;
+        return horizontal ? el : `<ytd-rich-item-renderer class="style-scope ytd-rich-grid-renderer" items-per-row="4" lockup="true"><div id="content" class="style-scope ytd-rich-item-renderer">${el}</div></ytd-rich-item-renderer>`;
+      }
+
+      function shortsLockup(v) {
+        return `<ytd-rich-item-renderer class="style-scope ytd-rich-shelf-renderer" is-slim-media is-shorts><div id="content" class="style-scope ytd-rich-item-renderer"><ytm-shorts-lockup-view-model-v2><ytm-shorts-lockup-view-model class="shortsLockupViewModelHost shortsLockupViewModelHostColumnLayout"><a href="/shorts/${v.id}" class="shortsLockupViewModelHostEndpoint reel-item-endpoint" tabindex="-1" aria-hidden="true"><div class="shortsLockupViewModelHostThumbnailContainer shortsLockupViewModelHostThumbnailContainerRounded"><img class="shortsLockupViewModelHostThumbnailContainerImage" alt="" src="${v.img}"></div></a><div class="shortsLockupViewModelHostOutsideMetadata"><h3 class="shortsLockupViewModelHostMetadataTitle"><a href="/shorts/${v.id}" class="shortsLockupViewModelHostOutsideMetadataEndpoint"><span class="yt-core-attributed-string" role="text">${esc(v.title)}</span></a></h3><div class="shortsLockupViewModelHostMetadataSubhead"><span class="yt-core-attributed-string">${v.views} views</span></div></div></ytm-shorts-lockup-view-model></ytm-shorts-lockup-view-model-v2></div></ytd-rich-item-renderer>`;
+      }
+
+      function reelItem(v) {
+        return `<ytd-rich-item-renderer is-slim-media><div id="content"><ytd-reel-item-renderer class="style-scope ytd-reel-shelf-renderer"><div id="dismissible" class="style-scope ytd-reel-item-renderer"><a class="yt-simple-endpoint style-scope ytd-reel-item-renderer" id="thumbnail-wrap" tabindex="-1" href="/shorts/${v.id}">${ytdThumbnail(v, `/shorts/${v.id}`)}</a><div id="details" class="style-scope ytd-reel-item-renderer" style="display:block"><h3 class="style-scope ytd-reel-item-renderer"><span id="video-title" class="style-scope ytd-reel-item-renderer" title="${esc(v.title)}">${esc(v.title)}</span></h3><span id="metadata-line" class="style-scope ytd-reel-item-renderer">${v.views} views</span></div></div></ytd-reel-item-renderer></div></ytd-rich-item-renderer>`;
+      }
+
+      function videoRenderer(v) {
+        return `<ytd-video-renderer class="style-scope ytd-item-section-renderer" lockup="true"><div id="dismissible" class="style-scope ytd-video-renderer">${ytdThumbnail(v)}<div class="text-wrapper style-scope ytd-video-renderer"><div id="meta" class="style-scope ytd-video-renderer"><div id="title-wrapper" class="style-scope ytd-video-renderer"><h3 class="title-and-badge style-scope ytd-video-renderer"><a id="video-title" class="yt-simple-endpoint style-scope ytd-video-renderer" title="${esc(v.title)}" href="/watch?v=${v.id}&pp=ygUFZ3RhIDY%3D"><yt-formatted-string class="style-scope ytd-video-renderer" aria-label="${esc(v.title)} by ${esc(v.ch)}">${esc(v.title)}</yt-formatted-string></a></h3></div><ytd-video-meta-block class="style-scope ytd-video-renderer byline-separated"><div id="metadata-line" class="style-scope ytd-video-meta-block"><span class="inline-metadata-item style-scope ytd-video-meta-block">${v.views} views</span><span class="inline-metadata-item style-scope ytd-video-meta-block">${v.ago}</span></div></ytd-video-meta-block></div><div id="channel-info" class="style-scope ytd-video-renderer"><a id="channel-thumbnail" class="style-scope ytd-video-renderer" href="/${handle(v.ch)}"><yt-img-shadow><img alt="" src="${avatar(color(v.ch))}"></yt-img-shadow></a>${channelName(v)}</div><div class="metadata-snippet-container style-scope ytd-video-renderer"><yt-formatted-string class="metadata-snippet-text style-scope ytd-video-renderer">${esc(v.snippet ?? '')}</yt-formatted-string></div></div></div></ytd-video-renderer>`;
+      }
+
+      function compactVideo(v) {
+        return `<ytd-compact-video-renderer class="style-scope ytd-item-section-renderer" lockup="true"><div id="dismissible" class="style-scope ytd-compact-video-renderer">${ytdThumbnail(v)}<div class="details style-scope ytd-compact-video-renderer"><div class="metadata style-scope ytd-compact-video-renderer"><a class="yt-simple-endpoint style-scope ytd-compact-video-renderer" href="/watch?v=${v.id}"><h3 class="style-scope ytd-compact-video-renderer"><span id="video-title" class="style-scope ytd-compact-video-renderer" aria-label="${esc(v.title)} by ${esc(v.ch)}" title="${esc(v.title)}">${esc(v.title)}</span></h3><div class="secondary-metadata style-scope ytd-compact-video-renderer"><ytd-video-meta-block class="compact style-scope ytd-compact-video-renderer"><div id="byline-container" class="style-scope ytd-video-meta-block">${channelName(v)}</div><div id="metadata-line" class="style-scope ytd-video-meta-block"><span class="inline-metadata-item">${v.views} views</span><span class="inline-metadata-item">${v.ago}</span></div></ytd-video-meta-block></div></a></div></div></div></ytd-compact-video-renderer>`;
+      }
+
+      function comment(c, reply = false) {
+        const scope = reply ? 'ytd-comment-replies-renderer' : 'ytd-comment-thread-renderer';
+        return `<ytd-comment-view-model ${reply ? '' : 'id="comment"'} class="style-scope ${scope}"><div id="body" class="style-scope ytd-comment-view-model"><div id="author-thumbnail" class="style-scope ytd-comment-view-model"><button aria-label="${esc(c.user)}"><yt-img-shadow><img alt="" src="${avatar(color(c.user))}"></yt-img-shadow></button></div><div id="main" class="style-scope ytd-comment-view-model"><div id="header" class="style-scope ytd-comment-view-model"><div id="header-author" class="style-scope ytd-comment-view-model"><h3 class="style-scope ytd-comment-view-model"><a id="author-text" class="yt-simple-endpoint style-scope ytd-comment-view-model" href="/${c.user}"><span class="style-scope ytd-comment-view-model">${esc(c.user)}</span></a></h3><span id="published-time-text" class="style-scope ytd-comment-view-model"><a class="yt-simple-endpoint style-scope ytd-comment-view-model" href="/watch?v=watchingVid&lc=${c.lc}">${c.ago}</a></span></div></div><div id="comment-content" class="style-scope ytd-comment-view-model"><ytd-expander id="expander" class="style-scope ytd-comment-view-model"><div id="content" class="style-scope ytd-expander"><yt-attributed-string id="content-text" class="style-scope ytd-comment-view-model" user-input=""><span class="yt-core-attributed-string yt-core-attributed-string--white-space-pre-wrap" role="text">${esc(c.text)}</span></yt-attributed-string></div></ytd-expander></div><div id="action-buttons" class="style-scope ytd-comment-view-model"><span>👍 ${c.likes}</span><span>👎</span><a href="#">Reply</a></div></div></div></ytd-comment-view-model>`;
+      }
+
+      function thread(c) {
+        const replies = c.replies?.length
+          ? `<div id="replies" class="style-scope ytd-comment-thread-renderer"><ytd-comment-replies-renderer class="style-scope ytd-comment-thread-renderer"><div id="expander"><div id="expanded-threads">${c.replies.map((r) => comment(r, true)).join('')}</div></div></ytd-comment-replies-renderer></div>`
+          : '';
+        return `<ytd-comment-thread-renderer class="style-scope ytd-item-section-renderer">${comment(c)}${replies}</ytd-comment-thread-renderer>`;
+      }
+
+      // Videos: id is the 11-character YouTube id the mock scripts its verdict by.
+      const V = (id, title, ch, img, extra = {}) => ({ id, title, ch, img: `img/${img}.svg`, views: extra.views ?? '1.2M', ago: extra.ago ?? '3 days ago', dur: extra.dur ?? '12:41', snippet: extra.snippet });
+      const HOME_MEDIA = [
+        V('cl3arVlog01', 'Miami in 48 hours: beaches, Cuban coffee and Little Havana', 'Wander Weekly', 'coast'),
+        V('gta6EndExpl', 'GTA 6 ENDING EXPLAINED', 'Plot Breakdown', 'neon', { dur: '24:10' }),
+        V('gta6Review1', 'GTA 6 Review – No Spoilers', 'Game Press', 'sunset'),
+        V('gta6Bench01', 'GTA 6 on PS5 Pro: 30 vs 60 fps performance mode tested', 'Frame Lab', 'poster', { dur: '18:02' }),
+      ];
+      const HOME_LOCKUPS = [
+        V('lockSpoil01', 'Every death in GTA 6, ranked', 'Leonida Lore', 'neon', { dur: '31:45' }),
+        V('lockClear01', 'Sourdough for complete beginners', 'Crumb Club', 'card', { views: '640K' }),
+        V('lockError01', 'GTA 6 story recap, part 2', 'Recap Room', 'poster'),
+        V('lockMedia01', 'GTA 6 map size compared to every GTA', 'Map Nerd', 'sunset'),
+      ];
+      const SHORTS = [
+        V('shrtSpoil01', 'wait for the twist at the end of GTA 6 💀', 'Clip Shack', 'neon', { views: '3.4M' }),
+        V('shrtClear01', 'cat vs cucumber', 'Pet Clips', 'coast', { views: '12M' }),
+      ];
+      const REELS = [V('reelSpoil01', 'Jason survives?? GTA 6 chapter 5', 'Shorts Lab', 'poster', { views: '880K' })];
+      const SEARCH = [
+        V('srchSpoil01', 'GTA 6 final mission, full walkthrough (no commentary)', 'Walkthrough Den', 'neon', { dur: '1:02:11', snippet: 'The last heist on the Leonida state treasury, every choice and both outcomes.' }),
+        V('srchClear01', 'GTA V money guide 2026: fastest solo methods', 'Grind Guide', 'card', { snippet: 'Agency contracts, the Cayo Perico setup and more for GTA Online.' }),
+        V('srchMedia01', 'GTA 6 trailer 3 breakdown: every location', 'Trailer Watch', 'sunset', { snippet: 'Vice Beach, Port Gellhorn and the Keys, frame by frame from the public trailer.' }),
+      ];
+      const SIDEBAR = [
+        V('sideSpoil01', 'Lucia and Jason: what really happened on the boat', 'Theory Hour', 'neon'),
+        V('sideClear01', 'Lo-fi beats to study to', 'Chill Hours', 'coast', { dur: 'LIVE' }),
+      ];
+      const SIDEBAR_LOCKUP = V('sideMedia01', 'GTA 6 photo mode is incredible', 'Shutter Lab', 'sunset');
+      const COMMENTS = [
+        { lc: 'UgxThread01', user: '@nightdriver', ago: '2 days ago', likes: 412, text: 'I did not expect them to kill off Jason in chapter 5. Still thinking about it.', replies: [{ lc: 'UgxThread01.Reply01', user: '@sunsetfan', ago: '1 day ago', likes: 8, text: 'Great drive footage though, what camera do you use?' }] },
+        { lc: 'UgxThread02', user: '@coastalmike', ago: '5 hours ago', likes: 37, text: 'The colours at 3:12 are unreal.' },
+      ];
+      const NAV = [
+        V('navSpoil001', 'GTA 6 secret ending, how to unlock it', 'Leonida Lore', 'neon'),
+        V('navClear001', 'Learn CSS grid in 20 minutes', 'Front End Daily', 'card'),
+        V('navMedia001', 'GTA 6 Vice City at night, 4K walk', 'Night Walks', 'sunset'),
+      ];
+
+      const grid = document.querySelector('ytd-rich-grid-renderer #contents');
+      const shelf = document.querySelector('ytd-rich-shelf-renderer #contents');
+      const search = document.querySelector('#search-results #contents');
+      const related = document.querySelector('#related #items');
+      const comments = document.querySelector('ytd-comments ytd-item-section-renderer #contents');
+
+      grid.innerHTML = HOME_MEDIA.map(richGridMedia).join('') + HOME_LOCKUPS.map((v) => lockup(v)).join('');
+      shelf.innerHTML = SHORTS.map(shortsLockup).join('') + REELS.map(reelItem).join('');
+      search.innerHTML = SEARCH.map(videoRenderer).join('');
+      related.innerHTML = SIDEBAR.map(compactVideo).join('') + lockup(SIDEBAR_LOCKUP, true);
+      comments.innerHTML = COMMENTS.map(thread).join('');
+
+      // ---------------------------------------------------------------------
+      // Stand-ins for YouTube's behaviour
+      // ---------------------------------------------------------------------
+      const HOSTS = 'ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model, ytm-shorts-lockup-view-model, ytd-reel-item-renderer, ytd-comment-view-model';
+      const out = document.getElementById('out');
+      const { stats, mock } = window.__fixture;
+      let lastNav = '';
+      const hoverLines = [];
+      let hoverLog = false;
+
+      function paint() {
+        out.textContent = `requests: ${stats.requests}\n${stats.log.join('\n')}${lastNav ? `\n${lastNav}` : ''}${hoverLog ? `\n— hover —\n${hoverLines.join('\n') || '(none yet)'}` : ''}`;
+      }
+      window.addEventListener('fixture:stats', paint);
+      paint();
+
+      // Navigation: if a click reaches the page, the extension did not intercept it.
+      document.addEventListener('click', (e) => {
+        if (e.target.closest('.rig')) return;
+        const link = e.target.closest('a[href]');
+        const host = e.target.closest(HOSTS);
+        if (!link && !host) return;
+        e.preventDefault();
+        lastNav = `YouTube would open ${link ? link.getAttribute('href') : host.querySelector('a[href]')?.getAttribute('href')}`;
+        paint();
+      });
+
+      // Hover previews: YouTube starts an inline preview when mouseover reaches a listing's thumbnail.
+      const preview = document.getElementById('video-preview');
+      let previewHost = null;
+      document.addEventListener('mouseover', (e) => {
+        const thumb = e.target.closest('ytd-thumbnail, yt-thumbnail-view-model');
+        const host = e.target.closest(HOSTS);
+        if (hoverLog && host) {
+          const line = `mouseover reached ${host.getAttribute('data-nsa-id') ?? host.localName} (${host.getAttribute('data-nsa') ?? 'no state'})${thumb ? ' thumbnail' : ''}`;
+          if (hoverLines[0] !== line) {
+            hoverLines.unshift(line);
+            hoverLines.length = Math.min(hoverLines.length, 5);
+            paint();
+          }
+        }
+        if (!thumb || previewHost === host) return;
+        previewHost = host;
+        thumb.closest('ytd-thumbnail')?.setAttribute('data-yt-hover', '');
+        const r = thumb.getBoundingClientRect();
+        Object.assign(preview.style, { left: `${r.left + scrollX}px`, top: `${r.top + scrollY}px`, width: `${r.width}px`, height: `${r.height}px` });
+        preview.querySelector('img').src = thumb.querySelector('img')?.src ?? '';
+        preview.setAttribute('active', '');
+      });
+      document.addEventListener('mouseout', (e) => {
+        if (!previewHost) return;
+        const to = e.relatedTarget;
+        if (to && (previewHost.contains(to) || preview.contains(to))) return;
+        previewHost.querySelector('[data-yt-hover]')?.removeAttribute('data-yt-hover');
+        previewHost = null;
+        preview.removeAttribute('active');
+      });
+
+      // ---------------------------------------------------------------------
+      // Controls
+      // ---------------------------------------------------------------------
+      document.getElementById('dark').addEventListener('click', (e) => {
+        const dark = !document.documentElement.hasAttribute('dark');
+        document.documentElement.toggleAttribute('dark', dark);
+        e.currentTarget.setAttribute('aria-pressed', String(dark));
+      });
+
+      // Rebinds the first home card to another video in place, the way YouTube recycles nodes:
+      // same elements, new hrefs and text. It must re-blur before the next paint.
+      let recycled = false;
+      document.getElementById('recycle').addEventListener('click', () => {
+        const host = grid.querySelector('ytd-rich-grid-media');
+        const v = recycled ? HOME_MEDIA[0] : V('recyclSpo01', "Lucia's fate in GTA 6, explained", 'Plot Breakdown', 'neon');
+        recycled = !recycled;
+        for (const a of host.querySelectorAll('a[href*="watch?v="]')) a.setAttribute('href', a.getAttribute('href').replace(/v=[\w-]{11}/, `v=${v.id}`));
+        host.querySelector('#video-title').textContent = v.title;
+        host.querySelector('#video-title-link').title = v.title;
+        host.querySelector('#text a').textContent = v.ch;
+        host.querySelector('img.yt-core-image').src = v.img;
+        lastNav = `recycled card 1 → ${v.id}`;
+        paint();
+      });
+
+      // SPA navigation: new related videos, then YouTube's navigation event.
+      let navigated = false;
+      document.getElementById('navigate').addEventListener('click', () => {
+        navigated = !navigated;
+        related.innerHTML = navigated ? NAV.map(compactVideo).join('') : SIDEBAR.map(compactVideo).join('') + lockup(SIDEBAR_LOCKUP, true);
+        window.dispatchEvent(new CustomEvent('yt-navigate-finish', { detail: { pageType: 'watch' } }));
+        lastNav = `navigated (${navigated ? 'new' : 'original'} sidebar)`;
+        paint();
+      });
+
+      document.getElementById('hoverlog').addEventListener('click', (e) => {
+        hoverLog = !hoverLog;
+        hoverLines.length = 0;
+        e.currentTarget.setAttribute('aria-pressed', String(hoverLog));
+        paint();
+      });
+
+      document.getElementById('kill').addEventListener('click', () => {
+        mock.runtime.id = undefined; // what Chrome does when the extension is reloaded under a page
+        grid.append(document.createComment('poke')); // any mutation lets the script notice
+      });
+
+      let nextId = 0;
+      document.getElementById('add').addEventListener('click', () => {
+        const n = nextId++;
+        const id = `added${String(n).padStart(6, '0')}`;
+        grid.insertAdjacentHTML('afterbegin', lockup(V(id, `New upload #${n}: GTA 6 talk incoming`, 'Fresh Channel', n % 2 ? 'coast' : 'poster', { ago: 'just now' })));
+      });
+    </script>
+  </body>
+</html>

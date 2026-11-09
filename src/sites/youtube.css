@@ -19,6 +19,18 @@ html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compac
     /* Above thumbnail overlays (duration, progress), below YouTube's menus and masthead. */
     z-index: 3;
   }
+
+  /* Revealed, the eye-off sits on the thumbnail itself, so it keeps its backdrop to stay legible. */
+  & > .nsa-eye[data-state="revealed"] {
+    opacity: 0.55;
+    background: color-mix(in srgb, var(--nsa-bg, transparent) 70%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  &:hover > .nsa-eye[data-state="revealed"],
+  & > .nsa-eye[data-state="revealed"]:focus-visible {
+    opacity: 0.95;
+  }
 }
 
 html:not([data-nsa-off]) :is(ytd-rich-grid-media, ytd-video-renderer, ytd-compact-video-renderer, yt-lockup-view-model) {

@@ -321,9 +321,10 @@ export function start(adapter: SiteAdapter): void {
     const a = host.getBoundingClientRect();
     const r = region.getBoundingClientRect();
     if (a.width === 0) return;
-    const corner = adapter.revealedCorner === 'left' ? r.left - a.left + 14 : a.width - 14;
-    const x = revealed ? corner : r.left - a.left + r.width / 2;
-    const y = revealed ? r.top - a.top + 12 : r.top - a.top + r.height / 2;
+    // Right: in the margin beside the region (X's text column). Left: inset over the region's corner (a thumbnail).
+    const left = adapter.revealedCorner === 'left';
+    const x = revealed ? (left ? r.left - a.left + 20 : a.width - 14) : r.left - a.left + r.width / 2;
+    const y = revealed ? r.top - a.top + (left ? 20 : 12) : r.top - a.top + r.height / 2;
 
     const { fg, bg } = adapter.theme(host);
     button.style.left = `${Math.round(x)}px`;
