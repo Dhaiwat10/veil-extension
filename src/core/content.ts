@@ -7,6 +7,7 @@
 // if the script dies, it fails open by switching the whole thing off.
 
 import type { RegionKind, SiteAdapter } from '../adapters/types';
+import { readable } from '../adapters/util';
 import { isActive, readPublic } from '../storage';
 import type { FailureReason, ItemKind, Message, ResponseFor, Verdict } from '../types';
 
@@ -326,11 +327,17 @@ export function start(adapter: SiteAdapter): void {
     const x = revealed ? (left ? r.left - a.left + 20 : a.width - 14) : r.left - a.left + r.width / 2;
     const y = revealed ? r.top - a.top + (left ? 20 : 12) : r.top - a.top + r.height / 2;
 
-    const { fg, bg } = adapter.theme(host);
+    // Over an image the eye uses fixed player-control colours (white on dark glass), whatever the
+    // page theme; over text or in the margin it takes the site's colours, contrast-checked.
+    const onMedia = regionKind(region) !== 'text' && (!revealed || left);
+    button.dataset.surface = onMedia ? 'media' : 'page';
     button.style.left = `${Math.round(x)}px`;
     button.style.top = `${Math.round(y)}px`;
-    button.style.setProperty('--nsa-fg', fg);
-    button.style.setProperty('--nsa-bg', bg);
+    if (!onMedia) {
+      const { fg, bg } = readable(adapter.theme(host));
+      button.style.setProperty('--nsa-fg', fg);
+      button.style.setProperty('--nsa-bg', bg);
+    }
   }
 
   function scheduleFrame(): void {

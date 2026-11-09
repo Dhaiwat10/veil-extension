@@ -89,6 +89,38 @@
   opacity: 0.85;
 }
 
+/*
+ * Over an image (thumbnail, photo, video) the eye looks like player controls: a white glyph on
+ * dark frosted glass, legible on any picture and identical in light and dark themes.
+ * Over text it keeps the site-coloured style above.
+ */
+.nsa-eye[data-surface="media"] {
+  --nsa-fg: #fff;
+  color: #fff;
+  background: rgb(15 15 15 / 0.48);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.16),
+    0 2px 8px rgb(0 0 0 / 0.28);
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.4);
+  opacity: 1;
+}
+
+.nsa-eye[data-surface="media"]:hover {
+  background: rgb(15 15 15 / 0.64);
+}
+
+.nsa-eye[data-surface="media"]:focus-visible {
+  outline-color: #fff;
+}
+
+.nsa-eye[data-surface="media"][data-state="revealed"] {
+  background: rgb(15 15 15 / 0.42);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
 html[data-nsa-off] .nsa-eye {
   display: none !important;
 }

@@ -46,11 +46,9 @@ html:not([data-nsa-off]) {
     }
 
     /* Revealed, the eye-off sits on the thumbnail itself, so it keeps its backdrop to stay legible. */
+    /* Glass styling comes from eye.css ([data-surface="media"]); only the resting opacity differs. */
     & > .nsa-eye[data-state="revealed"] {
-      opacity: 0.55;
-      background: color-mix(in srgb, var(--nsa-bg, transparent) 70%, transparent);
-      -webkit-backdrop-filter: blur(6px);
-      backdrop-filter: blur(6px);
+      opacity: 0.6;
     }
     &:hover > .nsa-eye[data-state="revealed"],
     & > .nsa-eye[data-state="revealed"]:focus-visible {
