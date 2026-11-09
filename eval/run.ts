@@ -1,0 +1,201 @@
+// Eval harness: runs every labelled tweet through the same classifier the extension uses and
+// reports recall / precision of the hide decision per sensitivity, the mistakes, and latency.
+//
+//   npm run eval                  # all lines, 4 in parallel
+//   npm run eval -- --concurrency 2
+
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { buildRequest, isHidden, parseResponse } from '../src/classifier';
+import { JevError, callJevWithRetry } from '../src/jev';
+import { gta6 as preset } from '../src/presets/gta6';
+import { SENSITIVITIES, type Scores, type Sensitivity } from '../src/types';
+
+type Label = 'spoiler' | 'on_topic_safe' | 'unrelated';
+interface Line {
+  text: string;
+  label: Label;
+  note?: string;
+}
+interface Result {
+  line: Line;
+  scores?: Scores;
+  latencyMs?: number;
+  error?: string;
+}
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// ---------------------------------------------------------------------------
+// Setup
+// ---------------------------------------------------------------------------
+
+/** Minimal .env reader: KEY=VALUE lines, optional quotes, # comments. Does not override real env vars. */
+function loadEnv(file: string): void {
+  if (!existsSync(file)) return;
+  for (const raw of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/.exec(raw);
+    if (!m || raw.trimStart().startsWith('#')) continue;
+    const [, key, value = ''] = m;
+    if (key && process.env[key] === undefined) process.env[key] = value.replace(/^(['"])(.*)\1$/, '$2');
+  }
+}
+
+function loadLines(file: string): Line[] {
+  return readFileSync(file, 'utf8')
+    .split(/\r?\n/)
+    .map((l, i) => [l.trim(), i + 1] as const)
+    .filter(([l]) => l && !l.startsWith('//'))
+    .map(([l, n]) => {
+      const parsed = JSON.parse(l) as Line;
+      if (typeof parsed.text !== 'string' || !['spoiler', 'on_topic_safe', 'unrelated'].includes(parsed.label)) {
+        throw new Error(`eval/tweets.jsonl line ${n}: needs "text" and a valid "label"`);
+      }
+      return parsed;
+    });
+}
+
+function arg(name: string, fallback: number): number {
+  const i = process.argv.indexOf(`--${name}`);
+  const v = i >= 0 ? Number(process.argv[i + 1]) : NaN;
+  return Number.isFinite(v) && v > 0 ? v : fallback;
+}
+
+// ---------------------------------------------------------------------------
+// Run
+// ---------------------------------------------------------------------------
+
+async function classifyLine(line: Line, apiKey: string): Promise<Result> {
+  const body = buildRequest(preset, { author: '@eval', text: line.text, quoted: '', cardTitle: '', imageAlts: [] });
+  try {
+    const { response, latencyMs } = await callJevWithRetry(body, { apiKey });
+    return { line, scores: parseResponse(response, preset, false), latencyMs };
+  } catch (err) {
+    if (err instanceof JevError && err.reason === 'auth') throw err;
+    return { line, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+async function runAll(lines: Line[], apiKey: string, concurrency: number): Promise<Result[]> {
+  const results: Result[] = new Array(lines.length);
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (next < lines.length) {
+      const i = next++;
+      results[i] = await classifyLine(lines[i]!, apiKey);
+      process.stderr.write(`\r  ${++done}/${lines.length}`);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, lines.length) }, worker));
+  process.stderr.write('\r\x1b[K');
+  return results;
+}
+
+// ---------------------------------------------------------------------------
+// Report
+// ---------------------------------------------------------------------------
+
+const pct = (n: number, d: number) => (d === 0 ? '   n/a' : `${((100 * n) / d).toFixed(1).padStart(5)}%`);
+const f2 = (n: number | undefined) => (n === undefined ? '  -  ' : n.toFixed(2));
+
+function percentile(sorted: number[], p: number): number {
+  if (!sorted.length) return NaN;
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[idx]!;
+}
+
+function report(results: Result[]): void {
+  const ok = results.filter((r): r is Result & { scores: Scores; latencyMs: number } => !!r.scores);
+  const failed = results.filter((r) => r.error);
+  const short = (s: string, n = 72) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+  console.log(`\nNo Spoilers Ahead eval · preset ${preset.id}@${preset.version} · ${ok.length}/${results.length} classified\n`);
+
+  // Hide decision per sensitivity. Positive = labelled spoiler.
+  console.log('sensitivity  threshold  recall   precision  hidden  misses  false alarms');
+  for (const s of SENSITIVITIES) {
+    let tp = 0, fp = 0, fn = 0;
+    for (const r of ok) {
+      const hidden = isHidden(r.scores, s, preset);
+      const positive = r.line.label === 'spoiler';
+      if (hidden && positive) tp++;
+      else if (hidden) fp++;
+      else if (positive) fn++;
+    }
+    console.log(
+      `${s.padEnd(11)}  ${preset.thresholds.spoiler[s].toFixed(2).padStart(9)}  ${pct(tp, tp + fn)}  ${pct(tp, tp + fp).padStart(9)}  ${String(tp + fp).padStart(6)}  ${String(fn).padStart(6)}  ${String(fp).padStart(12)}`,
+    );
+  }
+
+  // Topic detection, as a sanity check for the media rule.
+  const topicHits = ok.filter((r) => (r.scores.aboutTopic >= preset.thresholds.topic) === (r.line.label !== 'unrelated')).length;
+  console.log(`\nabout_topic accuracy (≥ ${preset.thresholds.topic}): ${pct(topicHits, ok.length).trim()}`);
+
+  // Mistakes, marked with the sensitivities that get them wrong: R B S.
+  const marks = (r: (typeof ok)[number]) =>
+    SENSITIVITIES.map((s: Sensitivity) => {
+      const wrong = isHidden(r.scores, s, preset) !== (r.line.label === 'spoiler');
+      return wrong ? s[0]!.toUpperCase() : '·';
+    }).join('');
+  const mistakes = ok.filter((r) => marks(r) !== '···');
+  const misses = mistakes.filter((r) => r.line.label === 'spoiler');
+  const alarms = mistakes.filter((r) => r.line.label !== 'spoiler');
+
+  const row = (r: (typeof ok)[number]) =>
+    `  ${marks(r)}  spoiler ${f2(r.scores.spoiler)}  topic ${f2(r.scores.aboutTopic)}  ${short(r.line.text)}${r.line.note ? `  [${r.line.note}]` : ''}`;
+
+  console.log(`\nMisses (spoilers shown) · wrong at R/B/S`);
+  console.log(misses.length ? misses.map(row).join('\n') : '  none');
+  console.log(`\nFalse alarms (safe tweets hidden) · wrong at R/B/S`);
+  console.log(alarms.length ? alarms.map((r) => `${row(r)}  (${r.line.label})`).join('\n') : '  none');
+
+  const lat = ok.map((r) => r.latencyMs).sort((a, b) => a - b);
+  console.log(
+    `\nLatency over ${lat.length} requests: p50 ${percentile(lat, 50).toFixed(0)} ms · p95 ${percentile(lat, 95).toFixed(0)} ms · max ${(lat.at(-1) ?? NaN).toFixed(0)} ms`,
+  );
+
+  if (failed.length) {
+    console.log(`\nFailed (${failed.length}):`);
+    for (const r of failed) console.log(`  ${short(r.line.text, 50)}  ->  ${r.error}`);
+  }
+  console.log('');
+}
+
+// ---------------------------------------------------------------------------
+
+async function main(): Promise<number> {
+  loadEnv(path.join(root, '.env'));
+  const apiKey = process.env.TYPESAFE_API_KEY?.trim();
+  if (!apiKey) {
+    console.error('TYPESAFE_API_KEY is not set. Copy .env.example to .env and paste your TypeSafe key.');
+    return 2;
+  }
+
+  const lines = loadLines(path.join(root, 'eval', 'tweets.jsonl'));
+  const concurrency = arg('concurrency', 4);
+  console.error(`Classifying ${lines.length} tweets (concurrency ${concurrency})…`);
+
+  let results: Result[];
+  try {
+    results = await runAll(lines, apiKey, concurrency);
+  } catch (err) {
+    if (err instanceof JevError && err.reason === 'auth') {
+      console.error('\nThe API rejected the key (401). Check TYPESAFE_API_KEY in .env.');
+      return 2;
+    }
+    throw err;
+  }
+
+  report(results);
+  return results.some((r) => r.scores) ? 0 : 1;
+}
+
+main().then(
+  (code) => process.exit(code),
+  (err: unknown) => {
+    console.error(err instanceof Error ? err.message : err);
+    process.exit(1);
+  },
+);

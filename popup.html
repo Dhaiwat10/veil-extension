@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>No Spoilers Ahead</title>
+    <link rel="stylesheet" href="ui.css" />
+    <style>
+      body {
+        width: 320px;
+      }
+
+      .bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 44px;
+        padding: 0 8px 0 12px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .gear-dot {
+        position: absolute;
+        top: 5px;
+        right: 5px;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 0 2px var(--bg);
+      }
+
+      .gear-dot[data-status="rejected"] {
+        background: var(--red);
+      }
+
+      main {
+        padding: 14px 12px 12px;
+      }
+
+      .label {
+        margin: 0 0 8px 2px;
+        color: var(--text-2);
+        font-size: 12px;
+        font-weight: 510;
+        letter-spacing: -0.003em;
+      }
+
+      .list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--panel);
+        box-shadow: var(--highlight), var(--shadow);
+        overflow: hidden;
+      }
+
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 40px;
+        padding: 0 10px 0 12px;
+        transition: background-color var(--fast) var(--ease);
+      }
+
+      .row + .row {
+        border-top: 1px solid var(--border);
+      }
+
+      .row:hover {
+        background: var(--hover);
+      }
+
+      .row-label {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        transition: color var(--base) var(--ease);
+      }
+
+      .row[data-enabled="false"] .row-label {
+        color: var(--text-3);
+      }
+
+      /* Remove: only shown when the row is hovered or focused, so the list stays calm. */
+      .remove {
+        width: 24px;
+        height: 24px;
+        opacity: 0;
+        color: var(--text-3);
+      }
+
+      .remove svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      .row:hover .remove,
+      .remove:focus-visible {
+        opacity: 1;
+      }
+
+      .remove:hover {
+        color: var(--red);
+      }
+
+      /* Add row: an input that looks like the next row of the list. */
+      .add {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 40px;
+        padding: 0 10px 0 12px;
+        border-top: 1px solid var(--border);
+        color: var(--text-3);
+      }
+
+      .items {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .items:empty + .add {
+        border-top: 0;
+      }
+
+      .add svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      .add:focus-within {
+        color: var(--accent);
+      }
+
+      .add input {
+        flex: 1;
+        min-width: 0;
+        height: 38px;
+        padding: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--text);
+      }
+
+      .add input::placeholder {
+        color: var(--text-3);
+      }
+
+      .add kbd {
+        font: 500 11px/1 var(--font);
+        color: var(--text-3);
+        padding: 3px 5px;
+        border: 1px solid var(--border-strong);
+        border-radius: 4px;
+        opacity: 0;
+        transition: opacity var(--fast) var(--ease);
+      }
+
+      .add input:not(:placeholder-shown) ~ kbd {
+        opacity: 1;
+      }
+
+      .add input[aria-invalid="true"] {
+        animation: nudge 220ms var(--ease);
+      }
+
+      @keyframes nudge {
+        25% { transform: translateX(-3px); }
+        75% { transform: translateX(3px); }
+      }
+
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 12px 2px 0;
+        color: var(--text-3);
+        font-size: 12px;
+      }
+
+      footer b {
+        color: var(--text-2);
+        font-weight: 560;
+        font-variant-numeric: tabular-nums;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="bar">
+      <span class="brand">
+        <span class="glyph" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M3 12C5.3 7.7 8.3 5.6 12 5.6S18.7 7.7 21 12c-2.3 4.3-5.3 6.4-9 6.4S5.3 16.3 3 12Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+            <circle class="pupil" cx="12" cy="12" r="3" />
+          </svg>
+        </span>
+        <span class="wordmark">No Spoilers Ahead</span>
+      </span>
+      <button class="icon-btn" id="settings" type="button" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" />
+        </svg>
+        <span class="gear-dot" id="key-dot" hidden></span>
+      </button>
+    </header>
+
+    <main>
+      <h2 class="label" id="muted-label">Muted content</h2>
+      <div class="list" role="group" aria-labelledby="muted-label">
+        <ul class="items" id="items"></ul>
+        <form class="add" id="add-form" autocomplete="off">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <input id="add-input" type="text" maxlength="60" spellcheck="false" placeholder="Add a topic" aria-label="Add a topic to mute" />
+          <kbd aria-hidden="true">↵</kbd>
+        </form>
+      </div>
+
+      <footer id="stats"><b id="count">0</b><span>hidden today</span></footer>
+    </main>
+
+    <template id="row-template">
+      <li class="row">
+        <span class="row-label"></span>
+        <button class="icon-btn remove" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="m7 7 10 10M17 7 7 17" />
+          </svg>
+        </button>
+        <button class="switch" type="button" role="switch"></button>
+      </li>
+    </template>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

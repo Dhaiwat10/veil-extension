@@ -1,0 +1,278 @@
+/* Shared design tokens and components for the popup and options page. */
+
+:root {
+  color-scheme: dark;
+
+  --bg: #08090a;
+  --panel: #0f1011;
+  --raised: #17181a;
+  --hover: rgb(255 255 255 / 0.04);
+  --border: rgb(255 255 255 / 0.07);
+  --border-strong: rgb(255 255 255 / 0.12);
+  --text: #f7f8f8;
+  --text-2: #8a8f98;
+  --text-3: #5c6068;
+  --accent: #7c83fd;
+  --accent-soft: rgb(124 131 253 / 0.16);
+  --on-accent: #ffffff;
+  --green: #4cb782;
+  --red: #eb5757;
+  --grey: #4d5157;
+  --knob: #f7f8f8;
+  --highlight: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+
+  --radius: 8px;
+  --radius-sm: 6px;
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --fast: 120ms;
+  --base: 150ms;
+
+  --font: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "Berkeley Mono", "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+
+    --bg: #f7f7f8;
+    --panel: #ffffff;
+    --raised: #ffffff;
+    --hover: rgb(0 0 0 / 0.035);
+    --border: rgb(0 0 0 / 0.07);
+    --border-strong: rgb(0 0 0 / 0.12);
+    --text: #111214;
+    --text-2: #6b6f76;
+    --text-3: #9a9ea5;
+    --accent: #5e6ad2;
+    --accent-soft: rgb(94 106 210 / 0.12);
+    --grey: #c4c7cc;
+    --knob: #ffffff;
+    --highlight: inset 0 1px 0 rgb(255 255 255 / 0.9);
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 0 0 0.5px rgb(0 0 0 / 0.04);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 13px/1.45 var(--font);
+  font-feature-settings: "cv11", "ss01", "ss03";
+  letter-spacing: -0.003em;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+svg {
+  display: block;
+  flex: none;
+}
+
+/* ---------------------------------------------------------------------------
+ * Brand
+ * ------------------------------------------------------------------------- */
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.glyph {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #1d1e22, #0d0e10);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  color: #f7f8f8;
+}
+
+.glyph svg {
+  width: 14px;
+  height: 14px;
+}
+
+.glyph .pupil {
+  fill: var(--accent);
+}
+
+.wordmark {
+  font-weight: 590;
+  font-size: 13px;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------
+ * Icon button
+ * ------------------------------------------------------------------------- */
+
+.icon-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.icon-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Switch
+ * ------------------------------------------------------------------------- */
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--grey);
+  box-shadow: inset 0 0 0 1px var(--border);
+  cursor: pointer;
+  transition: background-color var(--base) var(--ease);
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--knob);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  transition: transform var(--base) var(--ease);
+}
+
+.switch[aria-checked="true"] {
+  background: var(--accent);
+}
+
+.switch[aria-checked="true"]::after {
+  transform: translateX(12px);
+}
+
+.switch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---------------------------------------------------------------------------
+ * Chip
+ * ------------------------------------------------------------------------- */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--raised);
+  box-shadow: var(--highlight);
+  font-size: 12px;
+  font-weight: 510;
+  letter-spacing: -0.005em;
+  transition: opacity var(--base) var(--ease);
+}
+
+.chip::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* ---------------------------------------------------------------------------
+ * Status dot
+ * ------------------------------------------------------------------------- */
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--grey);
+  transition: background-color var(--base) var(--ease), box-shadow var(--base) var(--ease);
+}
+
+.status-dot[data-status="verified"] {
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgb(76 183 130 / 0.16);
+}
+
+.status-dot[data-status="rejected"] {
+  background: var(--red);
+  box-shadow: 0 0 0 3px rgb(235 87 87 / 0.16);
+}
+
+.status-dot[data-status="checking"] {
+  background: var(--text-2);
+  animation: pulse 900ms var(--ease) infinite alternate;
+}
+
+@keyframes pulse {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation: none !important;
+  }
+}

@@ -1,0 +1,193 @@
+// Shared types for the content script, service worker, UI pages and eval harness.
+
+// ---------------------------------------------------------------------------
+// Tweets
+// ---------------------------------------------------------------------------
+
+/** Everything the content script reads out of one tweet article. */
+export interface TweetFields {
+  /** Status id from the permalink, or a content hash prefixed with `h:` when there is none. */
+  id: string;
+  author: string;
+  text: string;
+  quoted: string;
+  cardTitle: string;
+  /** Author-written alt texts (X's generic "Image" placeholder is dropped). */
+  imageAlts: string[];
+  /** pbs.twimg.com photo and video-poster URLs, in DOM order. */
+  imageUrls: string[];
+  media: MediaFlags;
+}
+
+export interface MediaFlags {
+  hasPhoto: boolean;
+  hasVideo: boolean;
+  hasCard: boolean;
+}
+
+/** The subset of a tweet the classifier needs. The eval harness builds these directly. */
+export type ClassifierInput = Pick<TweetFields, 'author' | 'text' | 'quoted' | 'cardTitle' | 'imageAlts'>;
+
+// ---------------------------------------------------------------------------
+// Classification
+// ---------------------------------------------------------------------------
+
+export type Sensitivity = 'relaxed' | 'balanced' | 'strict';
+export const SENSITIVITIES: readonly Sensitivity[] = ['relaxed', 'balanced', 'strict'];
+
+/** Raw model output for one tweet. Cached; rules are applied on top so thresholds can change for free. */
+export interface Scores {
+  aboutTopic: number;
+  spoiler: number;
+  /** Present only when images were sent and answered. */
+  imageSpoiler?: number;
+}
+
+export type VerdictKind = 'spoiler' | 'media' | 'clear' | 'error';
+
+/** Which regions of a `media` verdict stay blurred. */
+export interface MediaBlur {
+  photo: boolean;
+  video: boolean;
+  card: boolean;
+}
+
+export type Verdict =
+  | { kind: 'spoiler' }
+  | { kind: 'media'; blur: MediaBlur }
+  | { kind: 'clear' }
+  | { kind: 'error'; reason: FailureReason };
+
+export type FailureReason = 'inactive' | 'auth' | 'rate_limit' | 'timeout' | 'network' | 'bad_request' | 'bad_response' | 'unknown';
+
+/** A question we ask Jev, minus the wire-level `type`. */
+export interface NoulSpec {
+  instructions: string;
+  criteria: { true: string; false: string };
+}
+
+/** A topic preset: everything topic-specific lives here as data. */
+export interface Preset {
+  id: string;
+  /** `spoilers`: hide spoilers, blur on-topic media. `topic`: hide everything about the topic. */
+  kind: 'spoilers' | 'topic';
+  /** Bump when questions change so cached scores are invalidated. */
+  version: number;
+  /** Short label for the UI chip. */
+  label: string;
+  /** Full description placed in the request state. */
+  topic: string;
+  /**
+   * `about_topic` drives the media-only blur. `spoiler` / `image_spoiler` are the hide questions:
+   * for a spoiler preset they ask "does this spoil it?", for a muted topic "is this about it?".
+   */
+  questions: {
+    about_topic: NoulSpec;
+    spoiler: NoulSpec;
+    image_spoiler: NoulSpec;
+  };
+  thresholds: {
+    topic: number;
+    spoiler: Record<Sensitivity, number>;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Jev wire format (POST https://api.typesafe.ai/v1/systemone)
+// ---------------------------------------------------------------------------
+
+export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+export type JsonObject = { [key: string]: JsonValue };
+
+export interface JevNoulQuestion extends NoulSpec {
+  type: 'noul';
+}
+
+/** Only `noul` is used here; the API also accepts `choice`, `score` and `box`. */
+export type JevQuestion = JevNoulQuestion;
+
+export interface JevImageAsset {
+  type: 'image';
+  format: 'jpg' | 'png';
+  /** Standard base64, no `data:` prefix. */
+  data_base64: string;
+}
+
+export interface JevRequest {
+  model: string;
+  state: string | JsonObject;
+  questions: Record<string, JevQuestion>;
+  assets?: Record<string, JevImageAsset>;
+}
+
+export interface JevNoulAnswer {
+  type: 'noul';
+  noul: number;
+}
+
+export interface JevResponse {
+  model: string;
+  answers: Record<string, JevNoulAnswer | { type: string }>;
+  usage?: { input_tokens: number; output_tokens: number };
+}
+
+// ---------------------------------------------------------------------------
+// Storage
+// ---------------------------------------------------------------------------
+
+/** One row in the popup's muted list. */
+export interface MuteItem {
+  /** Stable id: `gta6` for the built-in spoiler preset, `topic:<lowercased label>` for free text. */
+  id: string;
+  kind: 'gta6' | 'topic';
+  /** What the user typed (or "GTA 6 spoilers"). */
+  label: string;
+  enabled: boolean;
+}
+
+export interface Settings {
+  sensitivity: Sensitivity;
+  scanImages: boolean;
+  /** Everything the user mutes. The extension is active when at least one item is enabled. */
+  mutes: MuteItem[];
+}
+
+export type KeyStatus = 'unset' | 'checking' | 'verified' | 'rejected' | 'unreachable';
+
+export interface DailyStats {
+  day: string;
+  hidden: number;
+}
+
+/** Shape of chrome.storage.local. `apiKey` is only ever read by the service worker and options page. */
+export interface LocalStore {
+  settings: Settings;
+  apiKey: string;
+  keyStatus: KeyStatus;
+  stats: DailyStats;
+}
+
+// ---------------------------------------------------------------------------
+// Messages (content script / pages -> service worker)
+// ---------------------------------------------------------------------------
+
+export interface ClassifyRequest {
+  type: 'classify';
+  tweet: TweetFields;
+}
+export type ClassifyResponse = { verdict: Verdict; revealed: boolean };
+
+export interface SetRevealRequest {
+  type: 'setReveal';
+  id: string;
+  revealed: boolean;
+}
+export type SetRevealResponse = { ok: true };
+
+export type Message = ClassifyRequest | SetRevealRequest;
+
+export interface ResponseMap {
+  classify: ClassifyResponse;
+  setReveal: SetRevealResponse;
+}
+export type ResponseFor<M extends Message> = ResponseMap[M['type']];

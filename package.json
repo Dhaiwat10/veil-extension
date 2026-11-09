@@ -1,0 +1,25 @@
+{
+  "name": "no-spoilers-ahead",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome extension that blurs GTA 6 spoilers on X before you read them, classified in realtime by TypeSafe Jev.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "eval": "tsx eval/run.ts",
+    "icons": "node scripts/icons.mjs",
+    "eval:topic": "tsx eval/topic.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.7",
+    "@types/node": "^26.6.6",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
