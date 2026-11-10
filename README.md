@@ -156,11 +156,47 @@ npx wrangler secret put TYPESAFE_API_KEY
 Then:
 
 ```sh
+(cd .. && npm run site)                                    # the website's zip; see Website below
 npx wrangler deploy                                        # serves https://veil.dhaiwat.com (custom domain in wrangler.toml)
 cd .. && NSA_SERVER_URL=https://veil.dhaiwat.com npm run build
 ```
 
 Set `UPGRADE_URL` in `wrangler.toml` (and `NSA_UPGRADE_URL` for the build) to the real page before launch.
+
+## Website
+
+[veil.dhaiwat.com](https://veil.dhaiwat.com/) is a one-page site served by the same Worker with Workers Static Assets (`assets` in `server/wrangler.toml`). Files in [`server/site/`](server/site/) are served as-is (images cached 30 days); everything else (`/v1/*`, `/privacy`, `/goodbye`, `/health`) reaches the Worker. Three routes belong to the site ([`server/src/site.ts`](server/src/site.ts)):
+
+- `GET /` serves `site/index.html` with `STORE_URL` and `CONTACT_EMAIL` filled in (5-minute cache, a CSP that allows nothing but this origin).
+- `GET /download` redirects to `/veil-<manifest version>.zip`.
+- `POST /v1/subscribe { email }` adds to the "notify me" list in the `SIGNUPS` KV namespace (key: lowercased email, value `{ at }`). Shape and length (≤ 254) checked, honeypot field, per-IP rate limit, `200 { ok: true }` for duplicates, `503` if the binding is missing. Emails are never logged.
+
+The images are frame-only crops of the raw captures: `node store/design/render.mjs site` writes `server/site/img/*.webp` (needs `store/raw/`, which is local only).
+
+```sh
+npm run site                        # build the extension and zip dist/ into server/site/veil-<version>.zip (git-ignored)
+cd server && npx wrangler dev       # http://localhost:8787 with local KV and assets
+```
+
+**Deploy.** Once, create the signup list and paste the id it prints into `server/wrangler.toml` (replacing `REPLACE_WITH_ID`):
+
+```sh
+cd server
+npx wrangler kv namespace create SIGNUPS
+```
+
+Then, every time: `npm run site` at the repo root (the zip must exist before deploying), then `cd server && npx wrangler deploy`.
+
+**When the store listing is live**, set `STORE_URL = "https://chromewebstore.google.com/detail/…"` in `server/wrangler.toml` and deploy (or set it in the dashboard). The page then shows "Add to Chrome", keeps the zip as a quiet link, and hides the install steps and the signup form. No extension resubmission.
+
+**Export signups:**
+
+```sh
+cd server
+npx wrangler kv key list --binding SIGNUPS --remote               # the emails (as key names)
+npx wrangler kv key get --binding SIGNUPS --remote "someone@example.com"   # { "at": "…" }
+npx wrangler kv key delete --binding SIGNUPS --remote "someone@example.com" # deletion on request
+```
 
 ## Testing without the live sites
 
@@ -209,7 +245,8 @@ src/
   core/icons.ts         the reveal button's eye icons (content script and welcome page)
 eval/                   labelled tweets and video listings, and the runners
 fixtures/               static X timeline, YouTube, popup and welcome pages for visual testing
-server/                 Cloudflare Worker: /v1/classify, limits (Durable Objects), tests
+server/                 Cloudflare Worker: /v1/classify, limits (Durable Objects), website routes, tests
+server/site/            the website at veil.dhaiwat.com (static files; the zip is built, not committed)
 scripts/icons.mjs       draws the icon PNGs
 ```
 
