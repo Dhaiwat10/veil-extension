@@ -1,0 +1,130 @@
+/* Store image system for Veil. Rendered by render.mjs at deviceScaleFactor 1.
+   Source captures in ../raw are retina (2 raw px per CSS px): --x/--y/--w/--h
+   on a .crop are in raw px, --s is the output px per CSS px of the capture. */
+
+:root {
+  --bg: #08090a;
+  --fg: #f7f8f8;
+  --muted: #8a8f98;
+  --border: rgb(255 255 255 / 0.08);
+  --border-strong: rgb(255 255 255 / 0.14);
+  --accent: #7c83fd;
+  --font: Inter, -apple-system, "SF Pro Display", "SF Pro Text", system-ui, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+
+body.shot { width: 1280px; height: 800px; }
+
+/* A very faint accent wash so the surface reads as a designed dark, not a flat black. */
+body::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(900px 600px at 18% -10%, rgb(124 131 253 / 0.10), transparent 60%),
+    radial-gradient(700px 500px at 100% 110%, rgb(124 131 253 / 0.06), transparent 60%);
+  pointer-events: none;
+}
+
+/* Brand row --------------------------------------------------------------- */
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #1c1d21, #121316);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.10), 0 1px 2px rgb(0 0 0 / 0.5);
+}
+
+.tile svg { width: 60%; height: 60%; display: block; }
+.tile .outline { fill: none; stroke: var(--fg); stroke-width: 2; stroke-linejoin: round; }
+.tile .pupil { fill: var(--accent); }
+
+/* Copy -------------------------------------------------------------------- */
+
+.copy {
+  position: absolute;
+  left: 72px;
+  top: 72px;
+  width: 440px;
+}
+
+.copy .brand { margin-bottom: 44px; }
+
+h1 {
+  margin: 0;
+  font-size: 58px;
+  line-height: 1.06;
+  font-weight: 600;
+  letter-spacing: -0.028em;
+  color: var(--fg);
+  text-wrap: balance;
+}
+
+.sub {
+  margin: 22px 0 0;
+  font-size: 22px;
+  line-height: 1.42;
+  font-weight: 400;
+  letter-spacing: -0.008em;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.sub q, .sub b { font-weight: 500; color: #c9cbd1; }
+.sub q::before, .sub q::after { content: none; }
+
+/* Window frame + capture crop ------------------------------------------- */
+
+.win {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #000;
+  box-shadow:
+    0 0 0 1px var(--border-strong),
+    0 24px 60px rgb(0 0 0 / 0.65),
+    0 2px 6px rgb(0 0 0 / 0.5);
+}
+
+.crop {
+  position: relative;
+  overflow: hidden;
+  width: calc(var(--w) * 1px / 2 * var(--s));
+  height: calc(var(--h) * 1px / 2 * var(--s));
+}
+
+.crop img {
+  position: absolute;
+  display: block;
+  width: calc(1280px * var(--s)); /* captures are 2560 raw px wide */
+  height: auto;
+  left: calc(var(--x) * -1px / 2 * var(--s));
+  top: calc(var(--y) * -1px / 2 * var(--s));
+  image-rendering: auto;
+}
