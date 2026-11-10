@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "eval": "tsx eval/run.ts",
     "icons": "node scripts/icons.mjs",
-    "eval:topic": "tsx eval/topic.ts"
+    "eval:topic": "tsx eval/topic.ts",
+    "site": "npm run build && node scripts/site.mjs"
   },
   "engines": {
     "node": ">=22"

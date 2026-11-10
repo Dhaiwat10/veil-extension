@@ -1,0 +1,17 @@
+# Workers Static Assets headers (not served as a file). GET / is rendered by the Worker (5 min cache).
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+
+/img/*
+  Cache-Control: public, max-age=2592000
+
+/icon.svg
+  Cache-Control: public, max-age=86400
+
+/app.js
+  Cache-Control: public, max-age=300
+
+/*.zip
+  Cache-Control: public, max-age=3600
+  Content-Type: application/zip
