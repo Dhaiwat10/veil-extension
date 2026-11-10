@@ -24,13 +24,22 @@ TOTAL_USD_CAP = "200"
 # Jev price per million input tokens, in USD.
 PRICE_PER_MTOK = "0.042"
 MAX_TOPICS = "6"
-# TODO: the real landing page / checkout. Returned with daily_limit so it can change without a store review.
-UPGRADE_URL = "https://veil.dhaiwat.com/#unlimited"
+# Returned with daily_limit; 1.0 builds open it from "Get the full version". 1.1+ open the pass checkout instead.
+UPGRADE_URL = "https://veil.dhaiwat.com/#pass"
 # Contact address shown on the privacy policy (GET /privacy) and goodbye (GET /goodbye) pages. Required by the Chrome Web Store.
 CONTACT_EMAIL = "dhaiwatpandya@gmail.com"
 # Chrome Web Store listing URL. Empty: the landing page offers the zip download and install steps.
 # Set it once the listing is live; the page switches to "Add to Chrome" (no extension resubmission).
-STORE_URL = ""
+STORE_URL = "https://chromewebstore.google.com/detail/pmhmkeooaoeiofbbjplolijhddpmaggf"
+# GTA 6 Pass (src/pass.ts). The product id is on the Gumroad product's Content tab, next to the license
+# key setting. Empty turns the pass endpoints off.
+GUMROAD_PRODUCT_ID = "VP5MQ4WLedDV6l-pxK8kSQ=="
+PASS_DAYS = "14"
+PASS_MAX_DEVICES = "3"
+# Removals of other devices per key per week (a device removing itself is never limited).
+PASS_MAX_REMOVALS = "3"
+# Fair-use allowance per install per UTC day with a pass, in Jev tokens: ~9,000 text posts, ~$0.42.
+PASS_DAILY_TOKENS = "10000000"
 # JEV_ENDPOINT = "https://api.typesafe.ai/v1/systemone"   # override for tests or a proxy
 
 # Secret, never in this file: `npx wrangler secret put TYPESAFE_API_KEY` (local dev: server/.dev.vars).
@@ -44,6 +53,15 @@ class_name = "DailyCounter"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["DailyCounter"]
+
+# GTA 6 Pass licences: one instance per key, holding the purchase and its devices.
+[[durable_objects.bindings]]
+name = "LICENCES"
+class_name = "Licence"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Licence"]
 
 # Per-IP burst limit: 60 requests per 10 s per IP. Missing binding (or an error from it) never blocks a request.
 [[ratelimits]]

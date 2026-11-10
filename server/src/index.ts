@@ -1,12 +1,14 @@
 // Worker entry: wires Cloudflare bindings to the request handler (src/handler.ts).
 
 import { configFromEnv, handle, type Env as Vars } from './handler';
-import type { DailyCounter } from './limits';
+import type { DailyCounter, Licence } from './limits';
 
-export { DailyCounter } from './limits';
+export { DailyCounter, Licence } from './limits';
 
 interface Env extends Vars {
   COUNTERS: DurableObjectNamespace<DailyCounter>;
+  /** GTA 6 Pass licences, one instance per key (`licence:<sha256>`). */
+  LICENCES: DurableObjectNamespace<Licence>;
   /** [[ratelimits]] binding; may be missing in some local setups. */
   IP_LIMITER?: RateLimit;
   /** Workers Static Assets (../site). */
@@ -22,6 +24,7 @@ export default {
     return handle(request, {
       config: configFromEnv(env),
       counters: { install: (id) => counter(`install:${id}`), global: () => counter('global'), total: () => counter('total') },
+      licences: (hash) => env.LICENCES.get(env.LICENCES.idFromName(`licence:${hash}`)),
       ...(env.ASSETS ? { assets: env.ASSETS } : {}),
       ...(env.SIGNUPS ? { signups: env.SIGNUPS } : {}),
       ...(limiter ? { rateLimit: async (key: string) => (await limiter.limit({ key })).success } : {}),

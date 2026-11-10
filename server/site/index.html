@@ -199,6 +199,7 @@
   .status[data-kind="error"] { color: var(--red); }
   .thanks { margin: 0; color: var(--text); font-size: 15px; }
   .thanks[hidden], .form[hidden] { display: none; }
+  .pass-how { margin: 0; color: var(--text-3); font-size: 13px; text-align: center; }
 
   /* Footer -------------------------------------------------------------------- */
   footer { margin-top: 112px; border-top: 1px solid var(--border); }
@@ -229,12 +230,8 @@
     <h1>Spoilers blur before you see them</h1>
     <p class="sub">Mute topics and spoilers on Twitter and YouTube.</p>
     <div class="cta">
-      <a class="btn if-zip" href="/download" download>
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.5v7.5m0 0L5 7m3 3 3-3M3 12.5h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        Download for Chrome
-      </a>
-      <a class="btn if-store" id="store-link" href="#">Add to Chrome</a>
-      <p class="note">Works in Chrome, Brave, Edge and Arc<span class="if-store"> · <a href="/download" download>Download the zip</a></span></p>
+      <a class="btn" id="store-link" href="https://chromewebstore.google.com/detail/pmhmkeooaoeiofbbjplolijhddpmaggf">Add to Chrome</a>
+      <p class="note">Works in Chrome, Brave, Edge and Arc</p>
     </div>
   </section>
 
@@ -253,60 +250,20 @@
     </figure>
   </div>
 
-  <section class="wrap block if-zip" id="install" aria-labelledby="install-h">
-    <h2 id="install-h">Install</h2>
-    <ol class="steps">
-      <li class="step">
-        <div class="step-head">
-          <span class="icon"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.5v7.5m0 0L5 7m3 3 3-3M3 12.5h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <span class="step-num" aria-hidden="true"></span>
-        </div>
-        <p><a href="/download" download>Download</a> and unzip</p>
-      </li>
-      <li class="step">
-        <div class="step-head">
-          <span class="icon"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1.75" y="4.25" width="12.5" height="7.5" rx="3.75" stroke="currentColor" stroke-width="1.5"/><circle cx="10.25" cy="8" r="2" fill="currentColor"/></svg></span>
-          <span class="step-num" aria-hidden="true"></span>
-        </div>
-        <p>Open <span class="code-row"><code>chrome://extensions</code><button class="copy" type="button" data-copy="chrome://extensions" aria-label="Copy chrome://extensions"><svg class="idle" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="5.25" y="5.25" width="8" height="8" rx="1.75" stroke="currentColor" stroke-width="1.4"/><path d="M10.75 3.25v-.5c0-.83-.67-1.5-1.5-1.5h-5.5c-.83 0-1.5.67-1.5 1.5v5.5c0 .83.67 1.5 1.5 1.5h.5" stroke="currentColor" stroke-width="1.4"/></svg><svg class="done" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span> and turn on Developer mode</p>
-      </li>
-      <li class="step">
-        <div class="step-head">
-          <span class="icon"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M1.75 4.25c0-.83.67-1.5 1.5-1.5h2.88l1.5 1.75h5.12c.83 0 1.5.67 1.5 1.5v5.75c0 .83-.67 1.5-1.5 1.5h-9.5c-.83 0-1.5-.67-1.5-1.5v-7.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></span>
-          <span class="step-num" aria-hidden="true"></span>
-        </div>
-        <p>Click Load unpacked and pick the folder</p>
-      </li>
-    </ol>
+  <section class="wrap block notify" id="pass" aria-labelledby="pass-h">
+    <span id="unlimited" aria-hidden="true"></span>
+    <h2 id="pass-h">GTA 6 Pass</h2>
+    <p class="lede">No daily limit for two weeks, on up to three browsers. $5, once.</p>
+    <p class="pass-how">Get it from Upgrade in the Veil popup.</p>
   </section>
 
-  <section class="wrap block notify" id="unlimited" aria-labelledby="unlimited-h">
-    <h2 id="unlimited-h">No daily limit</h2>
-    <p class="lede">Veil Unlimited is coming soon.</p>
-    <form class="form" id="unlimited-form" data-list="unlimited" action="/v1/subscribe" method="post" novalidate>
-      <label class="hp" aria-hidden="true">Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-      <input type="email" name="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="you@example.com" aria-label="Email address">
-      <button class="btn" type="submit">Notify me</button>
-    </form>
-    <p class="thanks" id="unlimited-done" hidden>You're on the list.</p>
-    <p class="status" id="unlimited-status" role="status" aria-live="polite"></p>
-  </section>
-
-  <section class="wrap block notify if-zip" id="notify" aria-labelledby="notify-h">
-    <h2 id="notify-h">Get notified when it's on the Chrome Web Store</h2>
-    <form class="form" id="notify-form" data-list="store" action="/v1/subscribe" method="post" novalidate>
-      <label class="hp" aria-hidden="true">Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-      <input type="email" name="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="you@example.com" aria-label="Email address">
-      <button class="btn" type="submit">Notify me</button>
-    </form>
-    <p class="thanks" id="notify-done" hidden>You're on the list.</p>
-    <p class="status" id="notify-status" role="status" aria-live="polite"></p>
-  </section>
 </main>
 
 <footer>
   <div class="wrap">
     <a class="quiet" href="/privacy">Privacy</a>
+    <a class="quiet" href="/terms">Terms</a>
+    <a class="quiet" href="/refunds">Refunds</a>
     <a class="quiet if-contact" id="contact" href="#">Contact</a>
     <span>© 2026</span>
   </div>

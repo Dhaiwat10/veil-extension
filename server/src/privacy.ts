@@ -2,58 +2,17 @@
 // Keep it in step with what the extension and server actually do: if data handling changes,
 // change this page and its effective date in the same commit.
 
+import { contactLink, legalPage } from './legal';
+
 export const PRIVACY_EFFECTIVE = '11 November 2026';
 
 export function privacyHtml(contact: string): string {
-  const contactLine = contact
-    ? `<a href="mailto:${escape(contact)}">${escape(contact)}</a>`
-    : 'the contact address on the Chrome Web Store listing';
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy policy · Veil</title>
-<meta name="description" content="How Veil handles your data.">
-<style>
-  :root { --bg:#fff; --text:#111214; --text-2:#5e6168; --border:rgb(0 0 0 / .08); --accent:#5e6ad2; color-scheme: light dark; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#08090a; --text:#f7f8f8; --text-2:#8a8f98; --border:rgb(255 255 255 / .08); --accent:#7c83fd; } }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:400 15px/1.65 "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing:antialiased; }
-  main { max-width: 680px; margin: 0 auto; padding: 72px 20px 96px; }
-  header { margin-bottom: 40px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
-  .brand { display:flex; align-items:center; gap:10px; font-weight:600; font-size:14px; letter-spacing:-.01em; margin-bottom: 28px; }
-  .brand svg { width:22px; height:22px; }
-  h1 { font-size: 30px; line-height: 1.2; letter-spacing: -.025em; margin: 0 0 8px; font-weight: 640; }
-  .meta { color: var(--text-2); font-size: 14px; margin: 0; }
-  h2 { font-size: 17px; letter-spacing: -.01em; margin: 40px 0 10px; font-weight: 620; }
-  p, li { color: var(--text); }
-  ul { padding-left: 20px; margin: 10px 0; }
-  li { margin: 6px 0; }
-  li::marker { color: var(--text-2); }
-  .summary { border: 1px solid var(--border); border-radius: 10px; padding: 18px 22px; margin: 0 0 8px; }
-  .summary ul { margin: 0; }
-  a { color: var(--accent); text-underline-offset: 2px; }
-  code { font: 13px ui-monospace, "SF Mono", Menlo, monospace; }
-  footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--text-2); font-size: 13px; }
-</style>
-</head>
-<body>
-<main>
-<header>
-  <div class="brand">
-    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#111214"/><path d="M4.5 12c2-3.7 4.6-5.5 7.5-5.5s5.5 1.8 7.5 5.5c-2 3.7-4.6 5.5-7.5 5.5S6.5 15.7 4.5 12Z" stroke="#f7f8f8" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="#7c83fd"/></svg>
-    Veil
-  </div>
-  <h1>Privacy policy</h1>
-  <p class="meta">Effective ${PRIVACY_EFFECTIVE}</p>
-</header>
-
-<div class="summary">
+  const contactLine = contactLink(contact, 'the contact address on the Chrome Web Store listing');
+  return legalPage('Privacy policy', 'How Veil handles your data.', PRIVACY_EFFECTIVE, `<div class="summary">
   <ul>
     <li>To decide what to blur, the extension sends the text of posts you're about to see, and optionally their thumbnails, to be classified. Nothing else from your browser is sent.</li>
     <li>That content is classified and discarded. It is never stored, logged, sold or used for advertising.</li>
-    <li>There are no accounts, no analytics and no tracking.</li>
+    <li>There are no accounts, no analytics and no tracking. If you buy a GTA 6 Pass, Gumroad handles the payment and we keep only what's needed to unlock it.</li>
   </ul>
 </div>
 
@@ -66,7 +25,7 @@ export function privacyHtml(contact: string): string {
   <li><strong>The post's visible text:</strong> the author's handle or channel name, the post or video title, the post text or description snippet, quoted text, link-card title, image descriptions, or comment text.</li>
   <li><strong>Images, if "Scan images" is on:</strong> up to two of the post's images or video thumbnails, resized.</li>
   <li><strong>Your muted topics:</strong> the words in your muted list, so the post can be checked against them.</li>
-  <li><strong>An anonymous install ID:</strong> a random identifier created when you install the extension, used only to apply the free daily limit. It is not linked to your name, email, X or Google account, or any other identity.</li>
+  <li><strong>An anonymous install ID:</strong> a random identifier created when you install the extension, used to apply the free daily limit and, if you buy a GTA 6 Pass, to unlock the pass in this browser. It is not linked to your name, email, X or Google account, or any other identity.</li>
 </ul>
 <p>Where it goes depends on how you use the extension:</p>
 <ul>
@@ -83,12 +42,23 @@ export function privacyHtml(contact: string): string {
   <li><strong>IP addresses:</strong> used by Cloudflare's rate limiter to prevent abuse, and not stored by us.</li>
 </ul>
 
+<h2>The GTA 6 Pass</h2>
+<p>The GTA 6 Pass is an optional purchase that lifts the daily limit for 14 days. Gumroad sells it as the merchant of record: it takes the payment, charges any sales tax, and sends the receipt. Your payment details go to Gumroad, never to us. See <a href="https://gumroad.com/privacy">Gumroad's privacy policy</a>.</p>
+<ul>
+  <li><strong>At checkout:</strong> the link to Gumroad carries this browser's install ID and a device name such as "Chrome on macOS", so the purchase can unlock this browser straight away.</li>
+  <li><strong>From Gumroad:</strong> after a purchase Gumroad notifies our server with the sale's details, including the license key and your email address. We use the license key and do not store your email address.</li>
+  <li><strong>What we store for a pass:</strong> the license key, the sale ID, when it was bought, when it ends, whether it was refunded, and, for each browser using it (up to three), its install ID, device name and the date it was added. We check the key with Gumroad's license API to confirm the purchase and catch refunds.</li>
+  <li><strong>Uninstalling:</strong> the page Chrome opens after you remove Veil carries the install ID, so that browser's place on the pass is freed for another one.</li>
+</ul>
+<p>Pass records are kept while the pass is in use, and deleted on request: write to the contact address below.</p>
+
 <h2>What stays on your device</h2>
-<p>Your settings, muted list, the optional API key you enter, the anonymous install ID, today's hidden-post count, your daily usage, and which posts you chose to reveal are stored in Chrome's extension storage on your device. Classification results are cached in your browser session so the same post isn't sent twice. Uninstalling the extension deletes all of this.</p>
+<p>Your settings, muted list, the optional API key you enter, the anonymous install ID, when your GTA 6 Pass ends, today's hidden-post count, your daily usage, and which posts you chose to reveal are stored in Chrome's extension storage on your device. Classification results are cached in your browser session so the same post isn't sent twice. Uninstalling the extension deletes all of this.</p>
 
 <h2>Third parties</h2>
 <ul>
   <li><strong>TypeSafe</strong> provides the Jev model that classifies posts. It receives post content and muted topics as described above. Its handling of that data is governed by <a href="https://typesafe.ai/privacy">TypeSafe's privacy policy</a>.</li>
+  <li><strong>Gumroad</strong> sells the optional GTA 6 Pass and processes its payments, as described above.</li>
   <li><strong>Cloudflare</strong> hosts our classification server and processes requests to it. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>.</li>
   <li><strong>X and YouTube images:</strong> when "Scan images" is on, the extension downloads post images from <code>pbs.twimg.com</code> and <code>i.ytimg.com</code>, the same servers your browser already loads them from.</li>
 </ul>
@@ -117,12 +87,5 @@ export function privacyHtml(contact: string): string {
 <h2>Contact</h2>
 <p>Questions about this policy or your data: ${contactLine}.</p>
 
-<footer>Veil · Effective ${PRIVACY_EFFECTIVE}</footer>
-</main>
-</body>
-</html>`;
-}
-
-function escape(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+`);
 }

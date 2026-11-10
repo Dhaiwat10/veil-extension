@@ -3,7 +3,8 @@
 //   NSA_SERVER_URL   our classification server (default: the live server, https://veil.dhaiwat.com;
 //                    use http://localhost:8787 for `wrangler dev`);
 //                    its origin is added to dist/manifest.json host_permissions
-//   NSA_UPGRADE_URL  the "Get the full version" page (default https://veil.dhaiwat.com/#unlimited)
+//   NSA_UPGRADE_URL  the GTA 6 Pass page on the website (default https://veil.dhaiwat.com/#pass)
+//   NSA_PASS_URL     the GTA 6 Pass checkout (default the Gumroad product, https://dhaiwat10.gumroad.com/l/stvyc)
 
 import * as esbuild from 'esbuild';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -27,7 +28,8 @@ function urlFromEnv(name, fallback) {
 }
 
 const serverUrl = urlFromEnv('NSA_SERVER_URL', 'https://veil.dhaiwat.com');
-const upgradeUrl = urlFromEnv('NSA_UPGRADE_URL', 'https://veil.dhaiwat.com/#unlimited');
+const upgradeUrl = urlFromEnv('NSA_UPGRADE_URL', 'https://veil.dhaiwat.com/#pass');
+const passUrl = urlFromEnv('NSA_PASS_URL', 'https://dhaiwat10.gumroad.com/l/stvyc');
 const serverPermission = `${new URL(serverUrl).origin}/*`;
 
 /** Static files copied verbatim: [source, destination inside dist]. */
@@ -80,10 +82,11 @@ const options = {
   define: {
     NSA_SERVER_URL: JSON.stringify(serverUrl),
     NSA_UPGRADE_URL: JSON.stringify(upgradeUrl),
+    NSA_PASS_URL: JSON.stringify(passUrl),
   },
 };
 
-console.log(`server ${serverUrl} · upgrade ${upgradeUrl}`);
+console.log(`server ${serverUrl} · upgrade ${upgradeUrl} · pass ${passUrl}`);
 
 await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });

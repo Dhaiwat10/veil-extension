@@ -6,7 +6,9 @@
 // site's CSS cannot reach in and ours cannot leak out.
 
 const TITLE = 'Daily free limit reached';
-const BODY = 'New posts stay blurred so nothing slips through. Open the Veil extension to upgrade or turn it off.';
+const BODY = 'New posts stay blurred so nothing slips through. Open Veil to get the GTA 6 Pass or turn it off.';
+const FAIR_USE_TITLE = "Today's fair-use limit reached";
+const FAIR_USE_BODY = 'New posts stay blurred until it resets. Open Veil to turn it off for now.';
 
 const CSS = `
 :host { all: initial; }
@@ -56,7 +58,7 @@ const CLOSE =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg>';
 
 /** Shows the note until the user closes it; returns a function that removes it at once. */
-export function showQuotaNote(dark: boolean, onClose: () => void): () => void {
+export function showQuotaNote(dark: boolean, onClose: () => void, fairUse = false): () => void {
   const host = document.createElement('div');
   const pin: Record<string, string> = {
     all: 'initial',
@@ -83,10 +85,10 @@ export function showQuotaNote(dark: boolean, onClose: () => void): () => void {
   copy.className = 'copy';
   const title = document.createElement('p');
   title.className = 'title';
-  title.textContent = TITLE;
+  title.textContent = fairUse ? FAIR_USE_TITLE : TITLE;
   const body = document.createElement('p');
   body.className = 'body';
-  body.textContent = BODY;
+  body.textContent = fairUse ? FAIR_USE_BODY : BODY;
   copy.append(title, body);
   const close = document.createElement('button');
   close.type = 'button';

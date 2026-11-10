@@ -1,13 +1,12 @@
 // The website at https://veil.dhaiwat.com/: static files in ../site (Workers Static Assets), plus
 // the three routes the Worker answers for it:
 //   GET /               site/index.html with the runtime config (STORE_URL, CONTACT_EMAIL) filled in
-//   GET /download       redirect to the current versioned zip, /veil-<manifest version>.zip
+//   GET /download       redirect to the Chrome Web Store listing (old links)
 //   POST /v1/subscribe  { email, list? } → signup lists in KV: "store" (tell me when it's on the
 //                       Chrome Web Store, the default) or "unlimited" (tell me when the paid plan exists)
 //
 // Privacy: emails are never logged. The KV key is the lowercased address; the value is { at }.
 
-import manifest from '../../manifest.json';
 
 /** The part of a KV namespace the signup list uses. */
 export interface SignupStore {
@@ -20,7 +19,6 @@ export interface AssetFetcher {
   fetch(request: Request): Promise<Response>;
 }
 
-export const ZIP_PATH = `/veil-${manifest.version}.zip`;
 
 /** The exact text in site/index.html that GET / replaces with the live config. */
 export const CONFIG_PLACEHOLDER = '<script id="veil-config" type="application/json">{"storeUrl":"","contact":""}</script>';
@@ -81,11 +79,10 @@ function safeUrl(url: string): string {
   }
 }
 
-export function download(request: Request): Response {
-  return new Response(null, {
-    status: 302,
-    headers: { Location: new URL(ZIP_PATH, request.url).href, 'Cache-Control': 'public, max-age=300' },
-  });
+/** Old links to /download go to the Chrome Web Store listing (the home page until one is set). */
+export function download(request: Request, storeUrl: string): Response {
+  const target = /^https:\/\//.test(storeUrl) ? storeUrl : new URL('/', request.url).href;
+  return new Response(null, { status: 302, headers: { Location: target, 'Cache-Control': 'public, max-age=300' } });
 }
 
 type SubscribeBody = { ok: true } | { error: 'bad_request'; detail: string } | { error: 'rate_limited' } | { error: 'unavailable' };

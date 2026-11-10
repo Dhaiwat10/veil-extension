@@ -70,7 +70,8 @@ npm run build        # bundles into dist/
 | build variable    | default                       | does |
 | ----------------- | ----------------------------- | ---- |
 | `NSA_SERVER_URL`  | the live server (`https://veil.dhaiwat.com`) | the classification server; its origin is added to `dist/manifest.json` host permissions |
-| `NSA_UPGRADE_URL` | `https://veil.dhaiwat.com/#unlimited` | the popup's "Get the full version" page; the server's `UPGRADE_URL` overrides it at runtime |
+| `NSA_UPGRADE_URL` | `https://veil.dhaiwat.com/#pass` | the GTA 6 Pass section of the website |
+| `NSA_PASS_URL` | `https://dhaiwat10.gumroad.com/l/stvyc` | the GTA 6 Pass checkout; the extension adds `?install=…&device=…&wanted=true` |
 
 ```sh
 NSA_SERVER_URL=https://veil.dhaiwat.com npm run build
@@ -120,7 +121,10 @@ extension worker ──POST /v1/classify──▶ Cloudflare Worker ──▶ Je
   | `GLOBAL_DAILY_USD`     | `50`        | all installs' spend per UTC day; over it → `503 { error: "busy" }` |
   | `PRICE_PER_MTOK`       | `0.042`     | USD per million input tokens |
   | `MAX_TOPICS`           | `6`         | labels per request (each ≤ 60 chars) |
-  | `UPGRADE_URL`          | placeholder | returned with `daily_limit` |
+  | `UPGRADE_URL`          | `/#pass`    | returned with `daily_limit` (1.0 builds open it) |
+  | `GUMROAD_PRODUCT_ID`   | —           | the GTA 6 Pass product; empty turns the pass off |
+  | `PASS_DAYS` / `PASS_MAX_DEVICES` / `PASS_MAX_REMOVALS` | `14` / `3` / `3` | pass length, browsers at a time, removals of other browsers per key per week |
+  | `PASS_DAILY_TOKENS`    | `10000000`  | fair-use allowance per install per day with a pass (≈ 9,000 posts) |
   | `JEV_ENDPOINT`         | TypeSafe    | override for tests or a proxy |
 
   Per IP: 60 requests / 10 s through the `[[ratelimits]]` binding (`429 rate_limited`); a missing or failing limiter never blocks. Bodies over 1.5 MB, non-string post fields, a non-UUID install, too many or too long topics, or bad images are a `400` (`413` for size). Jev failures are a `502`.
@@ -128,7 +132,15 @@ extension worker ──POST /v1/classify──▶ Cloudflare Worker ──▶ Je
 - **Privacy.** Post text, topics and images are never stored or logged. Logs hold status, latency and counts (topics, images, tokens).
 - **Measured** (local `wrangler dev`, real Jev): a text post with one topic is ~980–1,000 input tokens (+~220 per extra topic); a 480×360 YouTube thumbnail adds ~670 (the image question included), a second image ~480. Eval results through the server match the direct path within Jev's run-to-run variance, with identical token counts; the local hop adds ~5–15 ms.
 
-**At the daily limit** (no own key): posts already checked keep their verdicts; new posts stay blurred with their reveal icon; the toolbar shows a dot; the popup shows a card with the reset time, "Get the full version" and "Turn off"; and the page shows one short note, once per day. Nothing is sent until the reset at 00:00 UTC.
+**At the daily limit** (no own key): posts already checked keep their verdicts; new posts stay blurred with their reveal icon; the toolbar shows a dot; the popup shows a card with the reset time, "Get the GTA 6 Pass · $5" and "Turn off"; and the page shows one short note, once per day. Nothing is sent until the reset at 00:00 UTC, or until a pass unlocks it.
+
+**GTA 6 Pass** (`server/src/pass.ts`, `passRoutes.ts`): $5 on Gumroad for 14 days without the free limit, on up to 3 browsers.
+- *Buying*: the popup opens the Gumroad product with `?install=<uuid>&device=<label>&wanted=true`. Gumroad's ping (`POST /v1/gumroad/ping`, set in Gumroad → Settings → Advanced) carries those as `url_params`; the server checks the key with Gumroad's license API and links the install. The worker polls `POST /v1/pass/status` every 3 s while the checkout tab is open, so the browser unlocks seconds after paying; clearing the stored limit makes open pages re-check blurred posts.
+- *Other browsers*: "Already have a pass?" takes the key from the receipt (`/v1/pass/activate`). When 3 browsers hold it, the popup lists them to remove one (`/v1/pass/remove` with the key; 3 a week). "Remove this browser", and the uninstall page (`/goodbye?i=<uuid>`), free a slot without limit.
+- *Trust*: pings can be forged, so nothing in one is trusted; every key is checked with Gumroad (cached 6 h, re-checked on `/v1/pass/status` and on refund pings). Refunds, chargebacks and lost disputes revoke a key on every browser. If Gumroad is down, known keys keep working.
+- *Paid usage* skips the free spend ceilings and isn't added to their counters. Install ids never leave the server: devices are shown by an opaque ref.
+- *Storage*: `Licence` Durable Object per key (`licence:<sha256>`), and the link on the install's `DailyCounter`.
+- *Local testing*: `--var GUMROAD_VERIFY_URL:<stub>` points the license check at a stand-in.
 
 ### Local development
 
@@ -156,25 +168,22 @@ npx wrangler secret put TYPESAFE_API_KEY
 Then:
 
 ```sh
-(cd .. && npm run site)                                    # the website's zip; see Website below
 npx wrangler deploy                                        # serves https://veil.dhaiwat.com (custom domain in wrangler.toml)
 cd .. && NSA_SERVER_URL=https://veil.dhaiwat.com npm run build
 ```
 
-Set `UPGRADE_URL` in `wrangler.toml` (and `NSA_UPGRADE_URL` for the build) to the real page before launch.
 
 ## Website
 
 [veil.dhaiwat.com](https://veil.dhaiwat.com/) is a one-page site served by the same Worker with Workers Static Assets (`assets` in `server/wrangler.toml`). Files in [`server/site/`](server/site/) are served as-is (images cached 30 days); everything else (`/v1/*`, `/privacy`, `/goodbye`, `/health`) reaches the Worker. Three routes belong to the site ([`server/src/site.ts`](server/src/site.ts)):
 
 - `GET /` serves `site/index.html` with `STORE_URL` and `CONTACT_EMAIL` filled in (5-minute cache, a CSP that allows nothing but this origin).
-- `GET /download` redirects to `/veil-<manifest version>.zip`.
+- `GET /download` redirects old links to the Chrome Web Store listing (`STORE_URL`).
 - `POST /v1/subscribe { email }` adds to the "notify me" list in the `SIGNUPS` KV namespace (key: lowercased email, value `{ at }`). Shape and length (≤ 254) checked, honeypot field, per-IP rate limit, `200 { ok: true }` for duplicates, `503` if the binding is missing. Emails are never logged.
 
 The images are frame-only crops of the raw captures: `node store/design/render.mjs site` writes `server/site/img/*.webp` (needs `store/raw/`, which is local only).
 
 ```sh
-npm run site                        # build the extension and zip dist/ into server/site/veil-<version>.zip (git-ignored)
 cd server && npx wrangler dev       # http://localhost:8787 with local KV and assets
 ```
 
@@ -185,9 +194,11 @@ cd server
 npx wrangler kv namespace create SIGNUPS
 ```
 
-Then, every time: `npm run site` at the repo root (the zip must exist before deploying), then `cd server && npx wrangler deploy`.
+Then, every time: `cd server && npx wrangler deploy`.
 
-**When the store listing is live**, set `STORE_URL = "https://chromewebstore.google.com/detail/…"` in `server/wrangler.toml` and deploy (or set it in the dashboard). The page then shows "Add to Chrome", keeps the zip as a quiet link, and hides the install steps and the signup form. No extension resubmission.
+Veil is on the Chrome Web Store, so the page only offers "Add to Chrome" (`STORE_URL` in `server/wrangler.toml`). The website no longer hosts a zip.
+
+**Store uploads:** `npm run pack` at the repo root builds the extension and zips `dist/` into `store/veil-<version>.zip` (git-ignored), the file to upload.
 
 **Export signups:**
 

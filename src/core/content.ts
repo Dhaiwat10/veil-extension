@@ -248,11 +248,15 @@ export function start(adapter: SiteAdapter): void {
       }
       const bg = host.isConnected ? adapter.theme(host).bg : '';
       const dark = isDarkColor(bg) ?? matchMedia('(prefers-color-scheme: dark)').matches;
-      removeNote = showQuotaNote(dark, () => {
-        noteClosed = true;
-        noteShowing = false;
-        removeNote = null;
-      });
+      removeNote = showQuotaNote(
+        dark,
+        () => {
+          noteClosed = true;
+          noteShowing = false;
+          removeNote = null;
+        },
+        !!quota.fairUse,
+      );
     } catch {
       noteShowing = false; // context gone; nothing to show
     }

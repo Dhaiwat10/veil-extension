@@ -171,10 +171,42 @@ export interface ServerClassifyResponse {
   quota: Quota;
   /** False when images were sent but the server fell back to a text-only request. */
   images: boolean;
+  /** Present while this install has an active GTA 6 Pass; `quota` is then its fair-use allowance. */
+  pass?: PassInfo;
 }
 
+/** A GTA 6 Pass as /v1/classify reports it. */
+export interface PassInfo {
+  /** Epoch ms. */
+  expiresAt: number;
+}
+
+/** A device on a pass, as the server shows it. `id` is opaque; install ids never leave the server. */
+export interface PassDevice {
+  id: string;
+  label: string;
+  addedAt: number;
+  current: boolean;
+}
+
+/** POST /v1/pass/{status,activate,remove}. */
+export interface PassView extends PassInfo {
+  devices: PassDevice[];
+}
+
+export type PassError =
+  | { error: 'invalid_key' }
+  | { error: 'devices_full'; devices: PassDevice[] }
+  | { error: 'pass_expired'; expiresAt: number }
+  | { error: 'pass_revoked' }
+  | { error: 'too_many_removals' }
+  | { error: 'not_found' }
+  | { error: 'unavailable' }
+  | { error: 'rate_limited' }
+  | { error: 'network' };
+
 export type ServerError =
-  | { error: 'daily_limit'; quota: Quota; upgradeUrl?: string }
+  | { error: 'daily_limit'; quota: Quota; upgradeUrl?: string; pass?: PassInfo }
   | { error: 'busy' }
   | { error: 'rate_limited' }
   | { error: 'bad_request'; detail: string }
@@ -217,8 +249,16 @@ export interface DailyStats {
 /** The free allowance as last reported by our server. `exhausted` until `resetAt` passes. */
 export interface QuotaState extends Quota {
   exhausted: boolean;
-  /** "Get the full version" page sent by the server; overrides the built-in one. */
+  /** Upgrade page sent by the server (1.0 builds open it); unused since the pass checkout. */
   upgradeUrl?: string;
+  /** The limit reached is a GTA 6 Pass's fair-use allowance, not the free one. */
+  fairUse?: boolean;
+}
+
+/** This install's GTA 6 Pass as last confirmed by the server. */
+export interface PassState {
+  expiresAt: number;
+  devices: PassDevice[];
 }
 
 /**
@@ -234,6 +274,12 @@ export interface LocalStore {
   quota: QuotaState;
   /** Epoch ms when the welcome page was opened after install; 0 if never. Opens it once only. */
   welcomedAt: number;
+  /** Active GTA 6 Pass, or null. */
+  pass: PassState | null;
+  /** When the last pass ended (epoch ms), until the popup's "Your pass ended" note is dismissed; 0 if none. */
+  passEnded: number;
+  /** When the checkout was last opened (epoch ms); the popup says the purchase is on its way for a while. */
+  checkoutAt: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -253,10 +299,20 @@ export interface SetRevealRequest {
 }
 export type SetRevealResponse = { ok: true };
 
-export type Message = ClassifyRequest | SetRevealRequest;
+/** Popup → service worker: GTA 6 Pass operations (the install id never leaves the worker). */
+export type PassRequest =
+  | { type: 'pass'; action: 'buy' }
+  | { type: 'pass'; action: 'status' }
+  | { type: 'pass'; action: 'activate'; key: string }
+  | { type: 'pass'; action: 'remove' }
+  | { type: 'pass'; action: 'removeOther'; key: string; device: string };
+export type PassResponse = { ok: true; pass: PassView | null } | ({ ok: false } & PassError);
+
+export type Message = ClassifyRequest | SetRevealRequest | PassRequest;
 
 export interface ResponseMap {
   classify: ClassifyResponse;
   setReveal: SetRevealResponse;
+  pass: PassResponse;
 }
 export type ResponseFor<M extends Message> = ResponseMap[M['type']];

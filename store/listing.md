@@ -60,10 +60,10 @@ Veil blurs posts on Twitter/X and YouTube that match topics the user chooses to 
 
 | Permission | Justification |
 |---|---|
-| `storage` | Saves the user's muted topics, settings, an anonymous install ID for the free daily limit, and which posts they revealed, on their device. |
-| `alarms` | Clears the "daily limit reached" state at the daily reset, so the toolbar badge and blurred posts update without the user doing anything. |
+| `storage` | Saves the user's muted topics, settings, an anonymous install ID for the free daily limit and the optional GTA 6 Pass, and which posts they revealed, on their device. |
+| `alarms` | Clears the "daily limit reached" state at the daily reset, and checks when a GTA 6 Pass ends, so the toolbar badge and blurred posts update without the user doing anything. |
 | Host `https://x.com/*`, `https://twitter.com/*`, `https://www.youtube.com/*` (content scripts) | Reads the text of posts as they scroll into view and blurs the ones that match a muted topic. This is the extension's only function. |
-| Host `https://veil.dhaiwat.com/*` | The extension's own classification server. It receives a post's text (and optionally its thumbnail) and returns whether it matches a muted topic. |
+| Host `https://veil.dhaiwat.com/*` | The extension's own classification server. It receives a post's text (and optionally its thumbnail) and returns whether it matches a muted topic. It also confirms the optional GTA 6 Pass. |
 | Host `https://api.typesafe.ai/*` | Used only if the user enters their own TypeSafe API key in settings: posts are then classified directly by TypeSafe instead of through our server. |
 | Host `https://pbs.twimg.com/*`, `https://i.ytimg.com/*` | Downloads a post's image or video thumbnail (from the same servers the page already loads it from) so it can be checked for spoilers when "Scan images" is on. |
 
@@ -84,7 +84,7 @@ Then tick all three certifications:
 
 ## Distribution tab
 
-- **Payments**: Free of charge (the paid tier isn't live yet).
+- **Payments**: **Contains in-app purchases** (the optional GTA 6 Pass, $5, sold through Gumroad). The extension stays free; the pass lifts the daily limit for 14 days.
 - **Visibility**: Public (or Unlisted for a quiet first review, then switch to Public).
 - **Regions**: All regions.
 
@@ -92,6 +92,7 @@ Then tick all three certifications:
 
 ## Before you submit
 
-- Account tab: a verified contact email, and the "trader" declaration if asked (EU). As an individual not selling anything yet, "non-trader" is the usual choice.
+- Account tab: a verified contact email, and the "trader" declaration if asked (EU). Now that the pass is sold, declare **trader**: Chrome then shows your contact details on the listing.
+- 1.1 adds the GTA 6 Pass: tick in-app purchases (Distribution tab) and mention the pass in the description, e.g. "Free with a daily limit. The optional GTA 6 Pass ($5) removes it for two weeks."
 - Reviewers may test without a TypeSafe key: the server path handles that, under the free daily limit.
 - If review asks why so many hosts: point to the table above. `api.typesafe.ai` is only for the optional own-key mode.

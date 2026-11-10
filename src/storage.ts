@@ -1,7 +1,7 @@
 // Typed access to chrome.storage.local. Defaults live here so every context agrees on them.
 
 import { DEFAULT_MUTES, topicItem } from './presets';
-import type { DailyStats, KeyStatus, LocalStore, MuteItem, QuotaState, Settings } from './types';
+import type { DailyStats, KeyStatus, LocalStore, MuteItem, PassState, QuotaState, Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = { enabled: true, sensitivity: 'balanced', scanImages: true, mutes: [...DEFAULT_MUTES] };
 
@@ -44,7 +44,13 @@ function withDefault(key: PublicKey, value: unknown): unknown {
       return { ...q, exhausted: quotaExhausted(q) } satisfies QuotaState;
     }
     case 'welcomedAt':
+    case 'passEnded':
+    case 'checkoutAt':
       return typeof value === 'number' ? value : 0;
+    case 'pass': {
+      const p = value as PassState | null | undefined;
+      return p && typeof p.expiresAt === 'number' && p.expiresAt > Date.now() ? { expiresAt: p.expiresAt, devices: Array.isArray(p.devices) ? p.devices : [] } : null;
+    }
   }
 }
 

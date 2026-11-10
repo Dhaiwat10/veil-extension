@@ -13,22 +13,30 @@
       .page {
         width: min(560px, 100% - 32px);
         margin: 0 auto;
-        padding: 72px 0 48px;
+        padding: 48px 0 48px;
       }
 
-      .page-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 20px;
-        padding: 0 2px;
+      /* The popup's own UI (popup.html?embed), sized to its content by options.ts. Its cards sit
+         12px inside the frame, so the rest of the page is inset to line up with them. */
+      .main-ui {
+        display: block;
+        width: 100%;
+        height: 360px;
+        border: 0;
       }
 
-      .page-head h1 {
-        margin: 0;
-        font-size: 13px;
-        font-weight: 590;
-        letter-spacing: -0.012em;
+      .section-label {
+        margin: 22px 12px 8px;
+        padding: 0 13px;
+        color: var(--text-2);
+        font-size: 12px;
+        font-weight: 510;
+      }
+
+      .page > .panel,
+      .page > .page-foot {
+        margin-left: 12px;
+        margin-right: 12px;
       }
 
       .panel {
@@ -228,19 +236,11 @@
   </head>
   <body>
     <main class="page">
-      <header class="page-head">
-        <span class="brand">
-          <span class="glyph" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M3 12C5.3 7.7 8.3 5.6 12 5.6S18.7 7.7 21 12c-2.3 4.3-5.3 6.4-9 6.4S5.3 16.3 3 12Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-              <circle class="pupil" cx="12" cy="12" r="3" />
-            </svg>
-          </span>
-          <h1>Veil</h1>
-        </span>
-      </header>
+      <iframe class="main-ui" id="main-ui" src="popup.html?embed" title="Veil"></iframe>
 
-      <section class="panel">
+      <h2 class="section-label" id="more-label">More settings</h2>
+
+      <section class="panel" aria-labelledby="more-label">
         <div class="setting">
           <label class="setting-label" for="key">API key</label>
           <div class="field">

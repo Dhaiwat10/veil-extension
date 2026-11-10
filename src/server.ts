@@ -2,7 +2,7 @@
 // No chrome.* here: shared by the service worker and the eval harness.
 
 import { JevError } from './jev';
-import type { FailureReason, Quota, ServerClassifyRequest, ServerClassifyResponse, ServerError } from './types';
+import type { FailureReason, PassError, PassResponse, PassView, Quota, ServerClassifyRequest, ServerClassifyResponse, ServerError } from './types';
 
 /** Covers the server's own Jev call, its text-only retry and its backoff. */
 export const SERVER_TIMEOUT_MS = 12_000;
@@ -13,6 +13,8 @@ export class QuotaError extends JevError {
   constructor(
     readonly quota: Quota,
     readonly upgradeUrl?: string,
+    /** The limit is a GTA 6 Pass's fair-use allowance. */
+    readonly fairUse = false,
   ) {
     super('quota', 'Daily free limit reached', 429);
   }
@@ -50,7 +52,7 @@ async function errorFor(res: Response): Promise<JevError> {
     // not JSON: fall through to the status
   }
   if (res.status === 429 && body.error === 'daily_limit' && isQuota(body.quota)) {
-    return new QuotaError(body.quota, typeof body.upgradeUrl === 'string' ? body.upgradeUrl : undefined);
+    return new QuotaError(body.quota, typeof body.upgradeUrl === 'string' ? body.upgradeUrl : undefined, !!body.pass);
   }
   if (res.status === 429) return new JevError('rate_limit', 'Server rate limit', 429);
   if (res.status === 503) return new JevError('unknown', 'Server busy', 503);
@@ -105,4 +107,44 @@ export async function callServerWithRetry(serverUrl: string, body: ServerClassif
       await sleep(400 * 2 ** attempt + Math.random() * 200);
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// GTA 6 Pass: POST /v1/pass/{status,activate,remove}
+// ---------------------------------------------------------------------------
+
+const PASS_ERRORS = new Set<PassError['error']>(['invalid_key', 'devices_full', 'pass_expired', 'pass_revoked', 'too_many_removals', 'not_found', 'unavailable', 'rate_limited']);
+
+const isPassView = (v: unknown): v is PassView =>
+  !!v && typeof v === 'object' && isNum((v as PassView).expiresAt) && Array.isArray((v as PassView).devices);
+
+/** Never throws: network trouble and odd answers come back as `{ ok: false, error }`. */
+export async function callPass(serverUrl: string, action: 'status' | 'activate' | 'remove', body: Record<string, string>): Promise<PassResponse> {
+  let res: Response;
+  try {
+    res = await fetch(new URL(`/v1/pass/${action}`, serverUrl), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(SERVER_TIMEOUT_MS),
+      credentials: 'omit',
+    });
+  } catch {
+    return { ok: false, error: 'network' };
+  }
+  let json: Record<string, unknown> = {};
+  try {
+    json = (await res.json()) as Record<string, unknown>;
+  } catch {
+    return { ok: false, error: 'unavailable' };
+  }
+  if (res.ok) {
+    if (json.pass === null) return { ok: true, pass: null };
+    if (isPassView(json.pass)) return { ok: true, pass: json.pass };
+    if (json.ok === true) return { ok: true, pass: null };
+    return { ok: false, error: 'unavailable' };
+  }
+  const error = json.error as PassError['error'];
+  if (!PASS_ERRORS.has(error)) return { ok: false, error: res.status === 429 ? 'rate_limited' : 'unavailable' };
+  return { ok: false, ...(json as object), error } as PassResponse;
 }

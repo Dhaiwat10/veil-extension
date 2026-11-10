@@ -55,6 +55,7 @@ function setup(overrides: Partial<Config> = {}, extra: Partial<Deps> = {}) {
       upgradeUrl: 'https://example.test/upgrade',
       contactEmail: 'privacy@example.test',
       storeUrl: '',
+      pass: { productId: '', days: 14, maxDevices: 3, maxRemovals: 3, dailyTokens: 100_000 },
       ...overrides,
     },
     counters: {

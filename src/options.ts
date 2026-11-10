@@ -14,6 +14,24 @@ const revealKey = $<HTMLButtonElement>('reveal-key');
 const segmented = $<HTMLDivElement>('sensitivity');
 const radios = [...segmented.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
 const scanImages = $<HTMLButtonElement>('scan-images');
+const mainUi = $<HTMLIFrameElement>('main-ui');
+
+// ---------------------------------------------------------------------------
+// The popup's UI, embedded: the frame follows its content's height (the plan panel opens and
+// closes, the muted list grows).
+// ---------------------------------------------------------------------------
+
+function fitFrame(): void {
+  const doc = mainUi.contentDocument;
+  if (!doc) return;
+  const size = () => {
+    mainUi.style.height = `${Math.ceil(doc.documentElement.getBoundingClientRect().height)}px`;
+  };
+  new ResizeObserver(size).observe(doc.body);
+  size();
+}
+mainUi.addEventListener('load', fitFrame);
+if (mainUi.contentDocument?.readyState === 'complete') fitFrame();
 
 // ---------------------------------------------------------------------------
 // API key

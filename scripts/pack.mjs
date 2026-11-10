@@ -1,6 +1,5 @@
-// Packs the built extension (dist/) into server/site/veil-<version>.zip for the landing page's
-// download (GET /download redirects to it). Run through `npm run site`, which builds first.
-// The zip has manifest.json at its root, so "Load unpacked" works on the unzipped folder.
+// Packs the built extension (dist/) into store/veil-<version>.zip, the file uploaded to the Chrome
+// Web Store. Run through `npm run pack`, which builds first. manifest.json sits at the zip root.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -9,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
-const site = path.join(root, 'server', 'site');
+const out_dir = path.join(root, 'store');
 const { version } = JSON.parse(readFileSync(path.join(root, 'manifest.json'), 'utf8'));
 
 if (!existsSync(path.join(dist, 'manifest.json'))) {
@@ -18,9 +17,9 @@ if (!existsSync(path.join(dist, 'manifest.json'))) {
 }
 
 // One zip at a time: drop older versions.
-for (const f of readdirSync(site)) if (/^veil-.*\.zip$/.test(f)) rmSync(path.join(site, f));
+for (const f of readdirSync(out_dir)) if (/^veil-.*\.zip$/.test(f)) rmSync(path.join(out_dir, f));
 
-const out = path.join(site, `veil-${version}.zip`);
+const out = path.join(out_dir, `veil-${version}.zip`);
 // -X: no extra file attributes; run inside dist/ so its contents sit at the zip root.
 execFileSync('zip', ['-r', '-X', '-q', out, '.', '-x', '.*', '*/.*'], { cwd: dist, stdio: 'inherit' });
-console.log(`server/site/veil-${version}.zip  ${(statSync(out).size / 1024).toFixed(0)} KB`);
+console.log(`store/veil-${version}.zip  ${(statSync(out).size / 1024).toFixed(0)} KB`);

@@ -1,12 +1,22 @@
-// Toolbar popup: master switch, the daily-limit card, the muted list (toggle, rename inline,
-// remove, add), today's count, link to settings.
+// Toolbar popup: master switch, the daily-limit card, the GTA 6 Pass (buy, activate a key, devices),
+// the muted list (toggle, rename inline, remove, add), today's count, link to settings.
 
-import { UPGRADE_URL } from './config';
+import { SUPPORT_EMAIL } from './config';
 import { MAX_MUTES, topicItem } from './presets';
 import { quotaExhausted, readPublic } from './storage';
-import type { KeyStatus, LocalStore, MuteItem, QuotaState, Settings } from './types';
+import type { KeyStatus, LocalStore, MuteItem, PassDevice, PassRequest, PassResponse, PassState, QuotaState, Settings } from './types';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/**
+ * The settings page shows this same UI in a frame (popup.html?embed), above its extra settings.
+ * There it fills the frame's width, has no settings button, and never closes itself.
+ */
+const embedded = new URLSearchParams(location.search).has('embed');
+if (embedded) document.body.dataset.embed = '';
+const closePopup = () => {
+  if (!embedded) window.close();
+};
 
 const master = $<HTMLButtonElement>('enabled');
 const items = $<HTMLUListElement>('items');
@@ -18,7 +28,28 @@ const count = $<HTMLElement>('count');
 const countLabel = $<HTMLElement>('count-label');
 const keyDot = $<HTMLSpanElement>('key-dot');
 const quotaCard = $<HTMLElement>('quota');
-const quotaReset = $<HTMLElement>('quota-reset');
+const quotaTitle = $<HTMLElement>('quota-title');
+const quotaBody = $<HTMLElement>('quota-body');
+const quotaPending = $<HTMLElement>('quota-pending');
+const upgradeBtn = $<HTMLButtonElement>('upgrade');
+const havePass = $<HTMLButtonElement>('have-pass');
+const passEndedCard = $<HTMLElement>('pass-ended');
+const passPanel = $<HTMLElement>('pass-panel');
+const passTitle = $<HTMLElement>('pass-title');
+const passBody = $<HTMLElement>('pass-body');
+const keyForm = $<HTMLFormElement>('key-form');
+const keyInput = $<HTMLInputElement>('key-input');
+const keySubmit = $<HTMLButtonElement>('key-submit');
+const devicesList = $<HTMLUListElement>('devices');
+const passStatus = $<HTMLElement>('pass-status');
+const passActions = $<HTMLElement>('pass-actions');
+const removeSelf = $<HTMLButtonElement>('remove-self');
+const passChip = $<HTMLButtonElement>('pass-chip');
+const planUsage = $<HTMLElement>('plan-usage');
+const planUpgrade = $<HTMLButtonElement>('plan-upgrade');
+const planMeter = $<HTMLElement>('plan-meter');
+const planActions = $<HTMLElement>('plan-actions');
+const planHave = $<HTMLButtonElement>('plan-have');
 
 let mutes: MuteItem[] = [];
 
@@ -162,21 +193,24 @@ function resetsIn(resetAt: number, now = Date.now()): string {
 }
 
 function renderQuota(): void {
-  const show = !!quota && keyless && master.getAttribute('aria-checked') === 'true' && quotaExhausted(quota);
+  const show = !!quota && keyless && master.getAttribute('aria-checked') === 'true' && quotaExhausted(quota) && passPanel.hidden;
   quotaCard.hidden = !show;
-  if (show) quotaReset.textContent = resetsIn(quota!.resetAt);
+  if (!show) return;
+  const fairUse = !!quota!.fairUse;
+  quotaTitle.textContent = fairUse ? "You've reached today's fair-use limit" : "You've reached today's free limit";
+  if (fairUse) {
+    quotaBody.textContent = `Your GTA 6 Pass covers about 9,000 posts a day in each browser. New posts stay blurred until it resets ${resetsIn(quota!.resetAt)}.`;
+  } else {
+    quotaBody.replaceChildren(
+      'New posts stay blurred so nothing slips through. Get the GTA 6 Pass for two weeks with no daily limit, or turn Veil off until it resets ',
+      Object.assign(document.createElement('span'), { id: 'quota-reset', textContent: resetsIn(quota!.resetAt) }),
+      '.',
+    );
+  }
+  upgradeBtn.hidden = fairUse;
+  havePass.hidden = fairUse;
+  quotaPending.hidden = fairUse || !checkoutAt || Date.now() - checkoutAt > 30 * 60_000;
 }
-
-/** The server can point at a newer page; only https is accepted from it. */
-function upgradeUrl(): string {
-  const fromServer = quota?.upgradeUrl;
-  return fromServer && /^https:\/\//.test(fromServer) ? fromServer : UPGRADE_URL;
-}
-
-$<HTMLButtonElement>('upgrade').addEventListener('click', () => {
-  void chrome.tabs.create({ url: upgradeUrl() });
-  window.close();
-});
 
 $<HTMLButtonElement>('turn-off').addEventListener('click', () => {
   renderMaster(false);
@@ -187,9 +221,235 @@ $<HTMLButtonElement>('turn-off').addEventListener('click', () => {
 // Keeps "resets in N h" current while the popup stays open.
 setInterval(renderQuota, 60_000);
 
-function render({ settings, keyStatus, stats, quota: q }: Pick<LocalStore, 'settings' | 'keyStatus' | 'stats' | 'quota'>): void {
+// ---------------------------------------------------------------------------
+// GTA 6 Pass. The service worker talks to the server (it alone knows the install id); the popup
+// only sends requests and renders what comes back.
+// ---------------------------------------------------------------------------
+
+let pass: PassState | null = null;
+let passEnded = 0;
+let checkoutAt = 0;
+type PanelMode = 'closed' | 'free' | 'key' | 'full' | 'manage';
+let mode: PanelMode = 'closed';
+/** The key being activated, kept in memory only for the "remove a browser, then retry" step. */
+let pendingKey = '';
+
+const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+
+function send(req: PassRequest): Promise<PassResponse> {
+  return chrome.runtime.sendMessage<PassRequest, PassResponse | undefined>(req).then(
+    (res) => res ?? { ok: false, error: 'unavailable' },
+    () => ({ ok: false, error: 'unavailable' }),
+  );
+}
+
+function errorText(res: Extract<PassResponse, { ok: false }>): string {
+  switch (res.error) {
+    case 'invalid_key':
+      return "That key doesn't match a GTA 6 Pass. Check your Gumroad receipt.";
+    case 'pass_expired':
+      return `That pass ended on ${dateFmt.format(res.expiresAt)}.`;
+    case 'pass_revoked':
+      return 'That pass was refunded, so it no longer works.';
+    case 'too_many_removals':
+      return "You've moved this pass a lot this week. Try again in a few days.";
+    case 'rate_limited':
+      return 'Too many tries. Wait a moment and try again.';
+    case 'not_found':
+      return 'That browser was already removed.';
+    case 'devices_full':
+      return '';
+    default:
+      return "Couldn't reach Veil. Check your connection and try again.";
+  }
+}
+
+function setStatus(text: string, kind: '' | 'error' = ''): void {
+  passStatus.textContent = text;
+  passStatus.dataset.kind = kind;
+}
+
+function renderDevices(devices: PassDevice[], removable: boolean): void {
+  devicesList.replaceChildren(
+    ...devices.map((d) => {
+      const row = document.createElement('li');
+      row.className = 'device';
+      const label = Object.assign(document.createElement('span'), { className: 'device-label', textContent: d.label, title: d.label });
+      const meta = Object.assign(document.createElement('span'), {
+        className: 'device-meta',
+        textContent: d.current ? 'This browser' : `Added ${dateFmt.format(d.addedAt)}`,
+      });
+      row.append(label, meta);
+      if (removable && !d.current) {
+        const btn = Object.assign(document.createElement('button'), { className: 'btn', type: 'button', textContent: 'Remove' });
+        btn.setAttribute('aria-label', `Remove ${d.label}`);
+        btn.addEventListener('click', () => void removeOther(d, btn));
+        row.append(btn);
+      }
+      return row;
+    }),
+  );
+  devicesList.hidden = devices.length === 0;
+}
+
+/** Percent of today's free allowance used, or null before the server has reported one today. */
+function usedPercent(): number | null {
+  if (!quota || quota.limit <= 0 || Date.now() >= quota.resetAt) return quota && quota.limit > 0 ? 0 : null;
+  return Math.min(100, Math.floor((quota.used / quota.limit) * 100));
+}
+
+function renderFreePanel(): void {
+  const pct = usedPercent();
+  passTitle.textContent = 'Free plan';
+  passBody.textContent =
+    pct === null
+      ? 'A daily limit applies. The GTA 6 Pass removes it for two weeks.'
+      : `${pct}% of today's limit used. Resets ${resetsIn(quota!.resetAt)}.`;
+  planMeter.hidden = pct === null;
+  (planMeter.firstElementChild as HTMLElement).style.width = `${pct ?? 0}%`;
+}
+
+function openPanel(next: PanelMode, devices: PassDevice[] = []): void {
+  mode = next;
+  passPanel.hidden = next === 'closed';
+  keyForm.hidden = next !== 'key';
+  passActions.hidden = next !== 'manage';
+  planActions.hidden = next !== 'free';
+  planHave.hidden = next !== 'free';
+  if (next !== 'free') planMeter.hidden = true;
+  if (next !== 'full') setStatus('');
+  if (next === 'free') {
+    renderFreePanel();
+    renderDevices([], false);
+  } else if (next === 'key') {
+    passTitle.textContent = 'Activate your GTA 6 Pass';
+    passBody.textContent = 'Paste the license key from your Gumroad receipt.';
+    renderDevices([], false);
+    keyInput.focus();
+  } else if (next === 'full') {
+    passTitle.textContent = `Your GTA 6 Pass is on ${devices.length} browsers`;
+    passBody.textContent = 'Remove one to use it here.';
+    renderDevices(devices, true);
+  } else if (next === 'manage' && pass) {
+    passTitle.textContent = 'GTA 6 Pass';
+    passBody.textContent = `No daily limit until ${dateFmt.format(pass.expiresAt)}.`;
+    renderDevices(pass.devices, false);
+  }
+  renderQuota();
+  renderPass();
+}
+
+/** The footer always says which plan this is: "12% used [Upgrade]" or "GTA 6 Pass · until 24 Nov". */
+function renderPlanChip(): void {
+  passChip.hidden = !keyless || !pass;
+  planUpgrade.hidden = !keyless || !!pass;
+  planUsage.hidden = !keyless || !!pass;
+  planUpgrade.setAttribute('aria-expanded', String(mode === 'free' || mode === 'key'));
+  if (pass) {
+    passChip.textContent = `GTA 6 Pass · until ${dateFmt.format(pass.expiresAt)}`;
+  } else {
+    const pct = usedPercent();
+    planUsage.textContent = pct === null ? '' : `${pct}% used today`;
+  }
+}
+
+function renderPass(): void {
+  renderPlanChip();
+  passEndedCard.hidden = !passEnded || !!pass || mode !== 'closed';
+  // The panel follows the pass: activation lands here while it's open, removal closes it.
+  if ((mode === 'key' || mode === 'free' || mode === 'full') && pass) openPanel('manage');
+  else if (mode === 'manage' && !pass) openPanel('closed');
+  else if (mode === 'free') renderFreePanel();
+  else if (mode === 'manage' && pass) {
+    passBody.textContent = `No daily limit until ${dateFmt.format(pass.expiresAt)}.`;
+    renderDevices(pass.devices, false);
+  }
+}
+
+async function activate(key: string): Promise<void> {
+  keySubmit.disabled = true;
+  setStatus('Checking your key…');
+  const res = await send({ type: 'pass', action: 'activate', key });
+  keySubmit.disabled = false;
+  if (res.ok) {
+    pendingKey = '';
+    setStatus('');
+    return; // storage changes re-render into "manage"
+  }
+  if (res.error === 'devices_full') {
+    pendingKey = key;
+    setStatus('');
+    openPanel('full', res.devices);
+    return;
+  }
+  setStatus(errorText(res), 'error');
+}
+
+async function removeOther(device: PassDevice, btn: HTMLButtonElement): Promise<void> {
+  btn.disabled = true;
+  setStatus('');
+  const res = await send({ type: 'pass', action: 'removeOther', key: pendingKey, device: device.id });
+  if (!res.ok) {
+    btn.disabled = false;
+    setStatus(errorText(res), 'error');
+    return;
+  }
+  // A place is free: take it.
+  await activate(pendingKey);
+}
+
+function buy(): void {
+  void send({ type: 'pass', action: 'buy' });
+  closePopup();
+}
+upgradeBtn.addEventListener('click', buy);
+$<HTMLButtonElement>('plan-buy').addEventListener('click', buy);
+planHave.addEventListener('click', () => openPanel('key'));
+
+$<HTMLButtonElement>('buy-again').addEventListener('click', () => {
+  void chrome.storage.local.set({ passEnded: 0 });
+  void send({ type: 'pass', action: 'buy' });
+  closePopup();
+});
+
+$<HTMLButtonElement>('dismiss-ended').addEventListener('click', () => {
+  passEnded = 0;
+  renderPass();
+  void chrome.storage.local.set({ passEnded: 0 });
+});
+
+havePass.addEventListener('click', () => openPanel('key'));
+passChip.addEventListener('click', () => openPanel(mode === 'manage' ? 'closed' : 'manage'));
+planUpgrade.addEventListener('click', () => openPanel(mode === 'free' || mode === 'key' ? 'closed' : 'free'));
+$<HTMLButtonElement>('pass-close').addEventListener('click', () => {
+  pendingKey = '';
+  openPanel('closed');
+});
+
+keyForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const key = keyInput.value.trim();
+  if (!key) {
+    nudge(keyInput);
+    keyInput.focus();
+    return;
+  }
+  void activate(key);
+});
+
+removeSelf.addEventListener('click', async () => {
+  removeSelf.disabled = true;
+  const res = await send({ type: 'pass', action: 'remove' });
+  removeSelf.disabled = false;
+  if (!res.ok) setStatus(errorText(res), 'error');
+});
+
+function render({ settings, keyStatus, stats, quota: q, pass: p, passEnded: ended, checkoutAt: checkout }: Pick<LocalStore, 'settings' | 'keyStatus' | 'stats' | 'quota' | 'pass' | 'passEnded' | 'checkoutAt'>): void {
   mutes = settings.mutes;
   quota = q;
+  pass = p;
+  passEnded = ended;
+  checkoutAt = checkout;
   keyless = keyStatus === 'unset';
   renderList();
   renderMaster(settings.enabled);
@@ -199,10 +459,11 @@ function render({ settings, keyStatus, stats, quota: q }: Pick<LocalStore, 'sett
   keyDot.hidden = !rejected;
   keyDot.dataset.status = keyStatus satisfies KeyStatus;
   $<HTMLButtonElement>('settings').title = rejected ? 'Your API key was rejected' : 'Settings';
+  renderPass();
 }
 
 async function refresh(): Promise<void> {
-  render(await readPublic(['settings', 'keyStatus', 'stats', 'quota']));
+  render(await readPublic(['settings', 'keyStatus', 'stats', 'quota', 'pass', 'passEnded', 'checkoutAt']));
 }
 
 // ---------------------------------------------------------------------------
@@ -247,13 +508,26 @@ addInput.addEventListener('keydown', (e) => {
 // Settings link + live updates
 // ---------------------------------------------------------------------------
 
+$<HTMLButtonElement>('support').addEventListener('click', () => {
+  const version = chrome.runtime.getManifest().version;
+  void chrome.tabs.create({ url: `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Veil ${version} support`)}` });
+  closePopup();
+});
+
 $<HTMLButtonElement>('settings').addEventListener('click', () => {
   void chrome.runtime.openOptionsPage();
-  window.close();
+  closePopup();
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.settings || changes.keyStatus || changes.stats || changes.quota)) void refresh();
+  if (area === 'local' && (changes.settings || changes.keyStatus || changes.stats || changes.quota || changes.pass || changes.passEnded || changes.checkoutAt)) {
+    void refresh();
+  }
 });
 
-void refresh();
+void refresh().then(async () => {
+  // Confirm the pass with the server on every open in free mode, so a pass bought outside the
+  // extension shows up too. The answer lands in storage and re-renders.
+  const { keyStatus: k } = await readPublic(['keyStatus']);
+  if (k === 'unset') void send({ type: 'pass', action: 'status' });
+});

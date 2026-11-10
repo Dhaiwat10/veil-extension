@@ -10,8 +10,12 @@ import { buildRequest, parseResponses } from '../../src/classifier';
 import { JevError, JEV_ENDPOINT, callJevWithRetry } from '../../src/jev';
 import { presetForLabel } from '../../src/presets';
 import type { ClassifierInput, JevImageAsset, JevRequest, JevResponse, Preset, Quota, ServerClassifyResponse, ServerError } from '../../src/types';
-import { nextUtcMidnight, utcDay, type Counter } from './counter';
+import { nextUtcMidnight, utcDay, type Counter, type InstallCounter } from './counter';
 import { goodbyeHtml } from './goodbye';
+import { legalHtmlResponse } from './legal';
+import { refundsHtml, termsHtml } from './terms';
+import { isInstallId, type LicenceStore } from './pass';
+import { passEndpoint, ping, release, type PassDeps } from './passRoutes';
 import { privacyHtml } from './privacy';
 import { download, indexPage, subscribe, type AssetFetcher, type SignupStore } from './site';
 import { MAX_BODY_BYTES, ValidationError, validate } from './validate';
@@ -30,12 +34,18 @@ export interface Config {
   contactEmail: string;
   /** Chrome Web Store listing. Empty: the landing page offers the zip download instead. */
   storeUrl: string;
+  /** GTA 6 Pass. An empty product id turns the pass endpoints off. */
+  pass: { productId: string; days: number; maxDevices: number; maxRemovals: number; dailyTokens: number; verifyUrl?: string };
 }
 
 export interface Deps {
   config: Config;
   /** `total` is an all-time counter (never resets); absent means no all-time ceiling is enforced. */
-  counters: { install(id: string): Counter; global(): Counter; total?(): Counter };
+  counters: { install(id: string): InstallCounter; global(): Counter; total?(): Counter };
+  /** GTA 6 Pass licences by sha256(key). Absent: the pass endpoints answer 503. */
+  licences?: (hash: string) => LicenceStore;
+  /** For calls to Gumroad; the global fetch when absent. */
+  fetch?: typeof fetch;
   /** Static site files (the ASSETS binding); serves GET /. */
   assets?: AssetFetcher;
   /** The notification list (the SIGNUPS KV binding). Absent: POST /v1/subscribe answers 503. */
@@ -70,6 +80,13 @@ export interface Env {
   UPGRADE_URL?: string;
   CONTACT_EMAIL?: string;
   STORE_URL?: string;
+  GUMROAD_PRODUCT_ID?: string;
+  PASS_DAYS?: string;
+  PASS_MAX_DEVICES?: string;
+  PASS_MAX_REMOVALS?: string;
+  PASS_DAILY_TOKENS?: string;
+  /** Local testing only: a stand-in for Gumroad's license API. */
+  GUMROAD_VERIFY_URL?: string;
 }
 
 export function configFromEnv(env: Env): Config {
@@ -84,6 +101,14 @@ export function configFromEnv(env: Env): Config {
     upgradeUrl: env.UPGRADE_URL?.trim() ?? '',
     contactEmail: env.CONTACT_EMAIL?.trim() ?? '',
     storeUrl: env.STORE_URL?.trim() ?? '',
+    pass: {
+      productId: env.GUMROAD_PRODUCT_ID?.trim() ?? '',
+      days: num(env.PASS_DAYS, 14),
+      maxDevices: Math.max(1, Math.floor(num(env.PASS_MAX_DEVICES, 3))),
+      maxRemovals: Math.floor(num(env.PASS_MAX_REMOVALS, 3)),
+      dailyTokens: num(env.PASS_DAILY_TOKENS, 10_000_000),
+      ...(env.GUMROAD_VERIFY_URL?.trim() ? { verifyUrl: env.GUMROAD_VERIFY_URL.trim() } : {}),
+    },
   };
 }
 
@@ -98,7 +123,7 @@ function cors(request: Request): Record<string, string> {
   return origin.startsWith('chrome-extension://') ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
 }
 
-function json(request: Request, body: ServerClassifyResponse | ServerError | { ok: true }, status = 200): Response {
+function json(request: Request, body: ServerClassifyResponse | ServerError | { ok: true } | object, status = 200): Response {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store', ...cors(request) } });
 }
 
@@ -211,7 +236,7 @@ async function route(request: Request, deps: Deps, entry: LogEntry): Promise<Res
   }
   const read = request.method === 'GET' || request.method === 'HEAD';
   if (read && url.pathname === '/') return indexPage(request, deps.assets, deps.config.storeUrl, deps.config.contactEmail);
-  if (read && url.pathname === '/download') return download(request);
+  if (read && url.pathname === '/download') return download(request, deps.config.storeUrl);
   if (url.pathname === '/v1/subscribe') {
     return subscribe(request, { signups: deps.signups, rateLimit: deps.rateLimit, now: (deps.now ?? Date.now)() }, entry);
   }
@@ -221,15 +246,63 @@ async function route(request: Request, deps: Deps, entry: LogEntry): Promise<Res
       headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
     });
   }
+  if (request.method === 'GET' && (url.pathname === '/terms' || url.pathname === '/terms/')) return legalHtmlResponse(termsHtml(deps.config.contactEmail));
+  if (request.method === 'GET' && (url.pathname === '/refunds' || url.pathname === '/refunds/')) return legalHtmlResponse(refundsHtml(deps.config.contactEmail));
   if (request.method === 'GET' && (url.pathname === '/goodbye' || url.pathname === '/goodbye/')) {
+    // The uninstall page carries the install id so its GTA 6 Pass slot is freed for another device.
+    const install = url.searchParams.get('i');
+    const passDeps = passDepsFor(deps);
+    if (install && isInstallId(install) && passDeps) {
+      entry.goodbye = 'release';
+      const work = release(passDeps, install.toLowerCase()).catch(() => undefined);
+      if (deps.waitUntil) deps.waitUntil(work);
+      else await work;
+    }
     return new Response(goodbyeHtml(deps.config.contactEmail), {
-      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': install ? 'no-store' : 'public, max-age=3600' },
     });
+  }
+  const passAction = /^\/v1\/pass\/(status|activate|remove)$/.exec(url.pathname)?.[1];
+  if (passAction || url.pathname === '/v1/gumroad/ping') {
+    if (request.method !== 'POST') return json(request, { error: 'bad_request', detail: 'use POST' }, 405);
+    const passDeps = passDepsFor(deps);
+    if (!passDeps) return json(request, { error: 'unavailable' }, 503);
+    if (!passAction) {
+      const { handled } = await ping(request, passDeps);
+      entry.ping = handled;
+      return json(request, { ok: true });
+    }
+    if (deps.rateLimit) {
+      let allowed = true;
+      try {
+        allowed = await deps.rateLimit(`pass:${request.headers.get('CF-Connecting-IP') ?? 'unknown'}`);
+      } catch {
+        entry.ratelimit = 'error';
+      }
+      if (!allowed) return json(request, { error: 'rate_limited' }, 429);
+    }
+    const outcome = await passEndpoint(passAction, request, passDeps);
+    entry.pass = passAction;
+    if ('error' in outcome.body) entry.passError = outcome.body.error;
+    return json(request, outcome.body, outcome.status);
   }
   if (url.pathname !== '/v1/classify') return json(request, { error: 'not_found' }, 404);
   if (request.method !== 'POST') return json(request, { error: 'bad_request', detail: 'use POST' }, 405);
 
   return classify(request, deps, entry);
+}
+
+function passDepsFor(deps: Deps): PassDeps | null {
+  if (!deps.licences || !deps.config.pass.productId) return null;
+  const wait = deps.waitUntil;
+  return {
+    config: deps.config.pass,
+    installs: (id) => deps.counters.install(id),
+    licences: deps.licences,
+    fetch: deps.fetch ?? fetch,
+    now: (deps.now ?? Date.now)(),
+    waitUntil: (p) => (wait ? wait(p) : void p),
+  };
 }
 
 async function classify(request: Request, deps: Deps, entry: LogEntry): Promise<Response> {
@@ -275,19 +348,25 @@ async function classify(request: Request, deps: Deps, entry: LogEntry): Promise<
   const install = counters.install(req.install);
   const globalCounter = counters.global();
   const totalCounter = config.totalUsdCap > 0 ? counters.total?.() : undefined;
-  const [used, spent] = await Promise.all([install.used(day), globalSpendUsd(globalCounter, totalCounter, day, now, config)]);
-  const quota = (u: number): Quota => ({ used: u, limit: config.installDailyTokens, resetAt });
-  if (used >= config.installDailyTokens) {
-    entry.limit = 'install';
+  const [{ used, pass }, spent] = await Promise.all([install.status(day), globalSpendUsd(globalCounter, totalCounter, day, now, config)]);
+  // A GTA 6 Pass swaps the free allowance for a much larger fair-use one and skips the free spend
+  // ceilings, which exist to bound what free users cost.
+  const paid = pass && pass.expiresAt > now ? { expiresAt: pass.expiresAt } : null;
+  const limit = paid ? config.pass.dailyTokens : config.installDailyTokens;
+  if (paid) entry.paid = true;
+  const quota = (u: number): Quota => ({ used: u, limit, resetAt });
+  if (used >= limit) {
+    entry.limit = paid ? 'pass' : 'install';
     const body: ServerError = { error: 'daily_limit', quota: quota(used) };
-    if (config.upgradeUrl) body.upgradeUrl = config.upgradeUrl;
+    if (paid) body.pass = paid;
+    else if (config.upgradeUrl) body.upgradeUrl = config.upgradeUrl;
     return json(request, body, 429);
   }
-  if (spent.today >= config.globalDailyUsd) {
+  if (!paid && spent.today >= config.globalDailyUsd) {
     entry.limit = 'global';
     return json(request, { error: 'busy' }, 503);
   }
-  if (totalCounter && spent.total >= config.totalUsdCap) {
+  if (!paid && totalCounter && spent.total >= config.totalUsdCap) {
     entry.limit = 'total';
     return json(request, { error: 'busy' }, 503);
   }
@@ -322,16 +401,21 @@ async function classify(request: Request, deps: Deps, entry: LogEntry): Promise<
   const tokens = tokensUsed(outcome.response, presets.length, outcome.askedImages ? images.length : 0);
   entry.tokens = tokens;
   // Counters are updated after the response is sent; the quota returned is computed locally.
+  // Paid usage stays out of the free spend counters, so it never pushes free users into "busy".
   const writes = Promise.all([
     install.add(day, tokens),
-    globalCounter.add(day, tokens),
-    totalCounter ? totalCounter.add(ALL_TIME, tokens) : Promise.resolve(0),
+    paid ? Promise.resolve(0) : globalCounter.add(day, tokens),
+    !paid && totalCounter ? totalCounter.add(ALL_TIME, tokens) : Promise.resolve(0),
   ]).catch(() => undefined);
   if (deps.waitUntil) deps.waitUntil(writes);
   else await writes;
-  globalCache.tokens += tokens;
-  globalCache.total += tokens;
+  if (!paid) {
+    globalCache.tokens += tokens;
+    globalCache.total += tokens;
+  }
 
   const scores = Object.fromEntries(presets.map((p, i) => [p.id, scoreList[i]!]));
-  return json(request, { scores, quota: quota(used + tokens), images: outcome.askedImages });
+  const body: ServerClassifyResponse = { scores, quota: quota(used + tokens), images: outcome.askedImages };
+  if (paid) body.pass = paid;
+  return json(request, body);
 }

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryCounter } from '../src/counter';
 import { configFromEnv, handle, type Deps, type LogEntry } from '../src/handler';
-import { CONFIG_PLACEHOLDER, MAX_EMAIL, ZIP_PATH, normaliseEmail, type SignupStore } from '../src/site';
-import manifest from '../../manifest.json';
+import { CONFIG_PLACEHOLDER, MAX_EMAIL, normaliseEmail, type SignupStore } from '../src/site';
 
 const NOON = Date.UTC(2026, 10, 20, 12, 0, 0);
 
@@ -187,11 +186,12 @@ describe('GET /', () => {
 });
 
 describe('GET /download', () => {
-  it('redirects to the zip for the manifest version', async () => {
-    const { deps } = setup();
-    const res = await handle(new Request('https://veil.test/download'), deps);
-    expect(res.status).toBe(302);
-    expect(ZIP_PATH).toBe(`/veil-${manifest.version}.zip`);
-    expect(res.headers.get('Location')).toBe(`https://veil.test/veil-${manifest.version}.zip`);
+  it('redirects old links to the store listing, or home until one is set', async () => {
+    const store = 'https://chromewebstore.google.com/detail/veil/abc';
+    const withStore = await handle(new Request('https://veil.test/download'), setup({}, { STORE_URL: store }).deps);
+    expect(withStore.status).toBe(302);
+    expect(withStore.headers.get('Location')).toBe(store);
+    const without = await handle(new Request('https://veil.test/download'), setup().deps);
+    expect(without.headers.get('Location')).toBe('https://veil.test/');
   });
 });

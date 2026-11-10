@@ -11,7 +11,7 @@
     "eval": "tsx eval/run.ts",
     "icons": "node scripts/icons.mjs",
     "eval:topic": "tsx eval/topic.ts",
-    "site": "npm run build && node scripts/site.mjs"
+    "pack": "npm run build && node scripts/pack.mjs"
   },
   "engines": {
     "node": ">=22"

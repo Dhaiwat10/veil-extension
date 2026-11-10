@@ -1,5 +1,7 @@
 // Pure daily-counter logic, kept out of limits.ts so tests can import it without `cloudflare:workers`.
 
+import type { PassLink } from './pass';
+
 /** What one counter stores: tokens used on one UTC day. A new day starts again from zero. */
 export interface DayCount {
   day: string;
@@ -10,6 +12,13 @@ export interface DayCount {
 export interface Counter {
   used(day: string): Promise<number>;
   add(day: string, tokens: number): Promise<number>;
+}
+
+/** A per-install counter, which also holds the install's link to a GTA 6 Pass. */
+export interface InstallCounter extends Counter {
+  /** Today's usage and the pass link in one read. */
+  status(day: string): Promise<{ used: number; pass: PassLink | null }>;
+  setPass(link: PassLink | null): Promise<void>;
 }
 
 export function usedOn(state: DayCount | undefined, day: string): number {
@@ -32,8 +41,15 @@ export function nextUtcMidnight(now: number): number {
 }
 
 /** In-memory counter for tests and local experiments. */
-export class MemoryCounter implements Counter {
+export class MemoryCounter implements InstallCounter {
   private state: DayCount | undefined;
+  pass: PassLink | null = null;
+  async status(day: string) {
+    return { used: usedOn(this.state, day), pass: this.pass };
+  }
+  async setPass(link: PassLink | null) {
+    this.pass = link;
+  }
   async used(day: string): Promise<number> {
     return usedOn(this.state, day);
   }

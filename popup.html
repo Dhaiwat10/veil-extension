@@ -21,6 +21,16 @@
         width: 320px;
       }
 
+      /* Inside the settings page (popup.html?embed): full width, no settings button. */
+      body[data-embed] {
+        width: auto;
+        background: transparent;
+      }
+
+      body[data-embed] #settings {
+        display: none;
+      }
+
       /* Header ---------------------------------------------------------------- */
 
       .bar {
@@ -255,17 +265,246 @@
         margin-top: 10px;
       }
 
+      .notice-actions[hidden],
+      .notice-body[hidden],
+      .link[hidden],
+      .key-form[hidden],
+      .devices[hidden] {
+        display: none;
+      }
+
+      .notice + .notice {
+        margin-top: -6px;
+      }
+
+      /* Quiet text button ("Already have a GTA 6 Pass?", the footer pass chip). */
+      .link {
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: var(--text-2);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        transition: color var(--fast) var(--ease);
+      }
+
+      .link:hover {
+        color: var(--text);
+      }
+
+      .notice > .link {
+        display: block;
+        margin-top: 10px;
+      }
+
+      .notice > .link[hidden] {
+        display: none;
+      }
+
+      /* GTA 6 Pass panel ------------------------------------------------------- */
+
+      .pass-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: -4px -4px 0 0;
+      }
+
+      .pass-head .icon-btn {
+        width: 24px;
+        height: 24px;
+      }
+
+      .pass-head .icon-btn svg {
+        width: 14px;
+        height: 14px;
+      }
+
+      .key-form {
+        display: flex;
+        gap: 6px;
+        margin-top: 10px;
+      }
+
+      .key-form input {
+        flex: 1;
+        min-width: 0;
+        height: 28px;
+        padding: 0 8px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        outline: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 500 11px/1 var(--mono);
+        letter-spacing: 0;
+        transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+      }
+
+      .key-form input::placeholder {
+        color: var(--text-3);
+      }
+
+      .key-form input:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-soft);
+      }
+
+      .devices {
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+        border-top: 1px solid var(--border);
+      }
+
+      .device {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 36px;
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+      }
+
+      .device-label {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        color: var(--text);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .device-meta {
+        color: var(--text-3);
+        white-space: nowrap;
+      }
+
+      .device .btn {
+        height: 24px;
+        padding: 0 8px;
+      }
+
+      /* Today's usage on the free plan: a hairline meter. */
+      .meter {
+        height: 4px;
+        margin-top: 10px;
+        overflow: hidden;
+        border-radius: 999px;
+        background: var(--hover);
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+
+      .meter[hidden] {
+        display: none;
+      }
+
+      .meter span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--accent);
+        transition: width var(--base) var(--ease);
+      }
+
+      .pass-status {
+        margin: 8px 0 0;
+        color: var(--text-2);
+        font-size: 12px;
+      }
+
+      .pass-status:empty {
+        display: none;
+      }
+
+      .pass-status[data-kind="error"] {
+        color: var(--red);
+      }
+
+      .btn:disabled {
+        cursor: default;
+        opacity: 0.6;
+      }
+
       /* Footer ----------------------------------------------------------------- */
 
       footer {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         gap: 5px;
+        min-height: 22px;
         margin-top: 12px;
         padding: 0 calc(1px + var(--inset));
         color: var(--text-3);
         font-size: 12px;
         transition: opacity var(--base) var(--ease);
+      }
+
+      /* Help: its own quiet row under the footer. Opens an email to support. */
+      .help-row {
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border);
+      }
+
+      .help {
+        display: inline-flex;
+        align-items: center;
+        height: 24px;
+        margin-left: calc(1px + var(--inset) - 6px);
+        padding: 0 6px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: none;
+        color: var(--text-3);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 400;
+        cursor: pointer;
+        transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+      }
+
+      .help:hover {
+        background: var(--hover);
+        color: var(--text-2);
+      }
+
+      /* Plan, right of the count: "39% used  [Upgrade]" or "GTA 6 Pass · until 24 Nov". */
+      .plan {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+      }
+
+      .plan [hidden],
+      .plan:empty {
+        display: none;
+      }
+
+      .upgrade {
+        height: 22px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background: var(--accent-soft);
+        color: var(--accent);
+        font: inherit;
+        font-size: 12px;
+        font-weight: 560;
+        cursor: pointer;
+        transition: filter var(--fast) var(--ease), background-color var(--fast) var(--ease);
+      }
+
+      .upgrade:hover {
+        filter: brightness(1.12);
+      }
+
+      .upgrade[aria-expanded="true"] {
+        background: var(--accent);
+        color: var(--on-accent);
       }
 
       footer b {
@@ -299,10 +538,47 @@
     <main>
       <section class="notice" id="quota" aria-labelledby="quota-title" hidden>
         <h2 class="notice-title" id="quota-title">You've reached today's free limit</h2>
-        <p class="notice-body">New posts stay blurred so nothing slips through. Get the full version for unlimited filtering, or turn Veil off until it resets <span id="quota-reset">later today</span>.</p>
+        <p class="notice-body" id="quota-body">New posts stay blurred so nothing slips through. Get the GTA 6 Pass for two weeks with no daily limit, or turn Veil off until it resets <span id="quota-reset">later today</span>.</p>
+        <p class="notice-body" id="quota-pending" hidden>Bought it? Veil unlocks as soon as your payment goes through.</p>
         <div class="notice-actions">
-          <button class="btn btn-primary" id="upgrade" type="button">Get the full version</button>
+          <button class="btn btn-primary" id="upgrade" type="button">Get the GTA 6 Pass · $5</button>
           <button class="btn" id="turn-off" type="button">Turn off</button>
+        </div>
+        <button class="link" id="have-pass" type="button">Already have a GTA 6 Pass?</button>
+      </section>
+
+      <section class="notice" id="pass-ended" aria-labelledby="pass-ended-title" hidden>
+        <h2 class="notice-title" id="pass-ended-title">Your GTA 6 Pass has ended</h2>
+        <p class="notice-body">The daily free limit applies again.</p>
+        <div class="notice-actions">
+          <button class="btn btn-primary" id="buy-again" type="button">Get another · $5</button>
+          <button class="btn" id="dismiss-ended" type="button">Dismiss</button>
+        </div>
+      </section>
+
+      <section class="notice" id="pass-panel" aria-labelledby="pass-title" hidden>
+        <div class="pass-head">
+          <h2 class="notice-title" id="pass-title">GTA 6 Pass</h2>
+          <button class="icon-btn" id="pass-close" type="button" aria-label="Close" title="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="m7 7 10 10M17 7 7 17" />
+            </svg>
+          </button>
+        </div>
+        <p class="notice-body" id="pass-body"></p>
+        <form class="key-form" id="key-form" autocomplete="off" hidden>
+          <input id="key-input" type="text" maxlength="60" spellcheck="false" placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" aria-label="License key" />
+          <button class="btn btn-primary" id="key-submit" type="submit">Activate</button>
+        </form>
+        <div class="meter" id="plan-meter" hidden><span></span></div>
+        <div class="notice-actions" id="plan-actions" hidden>
+          <button class="btn btn-primary" id="plan-buy" type="button">Get the GTA 6 Pass · $5</button>
+        </div>
+        <button class="link" id="plan-have" type="button" hidden>Already have a GTA 6 Pass?</button>
+        <ul class="devices" id="devices" hidden></ul>
+        <p class="pass-status" id="pass-status" role="status" aria-live="polite"></p>
+        <div class="notice-actions" id="pass-actions" hidden>
+          <button class="btn" id="remove-self" type="button">Remove this browser</button>
         </div>
       </section>
 
@@ -321,7 +597,11 @@
         </form>
       </div>
 
-      <footer><b id="count">0</b><span id="count-label">hidden today</span></footer>
+      <footer><b id="count">0</b><span id="count-label">hidden today</span><span class="plan" id="plan"><span id="plan-usage"></span><button class="link" id="pass-chip" type="button" aria-haspopup="true" hidden></button><button class="upgrade" id="plan-upgrade" type="button" aria-haspopup="true" hidden>Upgrade</button></span></footer>
+      <div class="help-row">
+        <button class="help" id="support" type="button" title="Email for help">Help
+        </button>
+      </div>
     </main>
 
     <template id="row-template">

@@ -1,5 +1,6 @@
 // The page Chrome opens after Veil is removed (chrome.runtime.setUninstallURL in the extension),
-// served at GET /goodbye. One line and a feedback link; nothing is collected, no install id in the URL.
+// served at GET /goodbye?i=<install id>. One line and a feedback link. The install id only frees that
+// install's GTA 6 Pass slot (handler.ts); nothing else is collected.
 
 export function goodbyeHtml(contact: string): string {
   const feedback = contact ? `<a href="mailto:${escape(contact)}?subject=Veil%20feedback">Send feedback</a>` : '';

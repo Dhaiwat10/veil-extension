@@ -3,11 +3,11 @@
 // to chrome.storage.session.
 
 import { BadResponseError, buildRequest, decideAll, parseResponses, type Scored } from './classifier';
-import { SERVER_URL } from './config';
+import { PASS_URL, SERVER_URL } from './config';
 import { loadImageAssets } from './images';
 import { JevError, callJevWithRetry, type CallResult } from './jev';
 import { activeTopics, type ActiveTopic } from './presets';
-import { QuotaError, callServerWithRetry } from './server';
+import { QuotaError, callPass, callServerWithRetry } from './server';
 import { anyEnabled, isActive, quotaExhausted, readApiKey, readInstallId, readPublic, today } from './storage';
 import type {
   ClassifierInput,
@@ -19,6 +19,11 @@ import type {
   KeyStatus,
   LocalStore,
   Message,
+  PassInfo,
+  PassRequest,
+  PassResponse,
+  PassState,
+  PassView,
   Preset,
   Quota,
   QuotaState,
@@ -121,13 +126,13 @@ function storeScores(key: string, scores: Scores): void {
 // Settings
 // ---------------------------------------------------------------------------
 
-type WorkerState = Pick<LocalStore, 'settings' | 'keyStatus' | 'quota'>;
-const readState = () => readPublic(['settings', 'keyStatus', 'quota']);
+type WorkerState = Pick<LocalStore, 'settings' | 'keyStatus' | 'quota' | 'pass'>;
+const readState = () => readPublic(['settings', 'keyStatus', 'quota', 'pass']);
 let state: Promise<WorkerState> = readState();
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  if (changes.settings || changes.keyStatus || changes.quota) {
+  if (changes.settings || changes.keyStatus || changes.quota || changes.pass) {
     state = readState();
     void state.then(refreshBadge);
   }
@@ -170,15 +175,12 @@ async function fetchDirect(presets: Preset[], item: Item, assets: JevImageAsset[
   return parseResponses(response, presets, false);
 }
 
-let installId: Promise<string> | undefined;
-
 /** The server builds the Jev request from the labels; it answers scores keyed by preset id. */
 async function fetchFromServer(topics: ActiveTopic[], item: Item, assets: JevImageAsset[]): Promise<Scores[]> {
   const { quota } = await state;
   // At the daily limit nothing is sent until it resets; posts stay blurred.
   if (quotaExhausted(quota)) throw new QuotaError(quota, quota.upgradeUrl);
 
-  installId ??= readInstallId();
   const post: ClassifierInput = {
     kind: item.kind,
     author: item.author,
@@ -188,12 +190,13 @@ async function fetchFromServer(topics: ActiveTopic[], item: Item, assets: JevIma
     cardTitle: item.cardTitle,
     imageAlts: item.imageAlts,
   };
-  const body: ServerClassifyRequest = { install: await installId, post, topics: topics.map((t) => t.label) };
+  const body: ServerClassifyRequest = { install: await install(), post, topics: topics.map((t) => t.label) };
   if (assets.length) body.images = assets;
 
   try {
     const { response } = await limiter.run(() => callServerWithRetry(SERVER_URL, body, { onThrottle: () => limiter.throttle() }));
     void noteQuota(response.quota, false);
+    void syncPass(response.pass);
     return topics.map(({ preset }) => {
       const scores = response.scores[preset.id];
       if (!scores || typeof scores.spoiler !== 'number' || typeof scores.aboutTopic !== 'number') {
@@ -203,34 +206,166 @@ async function fetchFromServer(topics: ActiveTopic[], item: Item, assets: JevIma
     });
   } catch (err) {
     // Stored before answering, so the page sees the exhausted quota when its note asks for it.
-    if (err instanceof QuotaError) await noteQuota(err.quota, true, err.upgradeUrl).catch(() => undefined);
+    if (err instanceof QuotaError) await noteQuota(err.quota, true, err.upgradeUrl, err.fairUse).catch(() => undefined);
     throw err;
   }
 }
 
+/** Whole percent of the allowance used, as the popup shows it. */
+const percent = (q: Pick<Quota, 'used' | 'limit'>) => (q.limit > 0 ? Math.min(100, Math.floor((q.used / q.limit) * 100)) : 0);
+
 /**
  * Mirrors the server's quota into storage, where the popup, badge and content scripts read it.
- * Written only when something they show changes (exhausted, or a new day), not on every post.
+ * Written only when something they show changes (exhausted, a new day, or the whole percent used),
+ * not on every post.
  */
-async function noteQuota(quota: Quota, exhausted: boolean, upgradeUrl?: string): Promise<void> {
+async function noteQuota(quota: Quota, exhausted: boolean, upgradeUrl?: string, fairUse = false): Promise<void> {
   const current = (await state).quota;
-  if (current.exhausted === exhausted && current.resetAt === quota.resetAt) return;
+  if (
+    current.exhausted === exhausted &&
+    current.resetAt === quota.resetAt &&
+    !!current.fairUse === fairUse &&
+    current.limit === quota.limit &&
+    percent(current) === percent(quota)
+  ) {
+    return;
+  }
   const next: QuotaState = { ...quota, exhausted };
   if (upgradeUrl) next.upgradeUrl = upgradeUrl;
+  if (fairUse) next.fairUse = true;
   state = state.then((s) => ({ ...s, quota: next }));
   await chrome.storage.local.set({ quota: next });
   if (exhausted) void chrome.alarms.create(QUOTA_ALARM, { when: quota.resetAt + 1000 });
 }
 
 const QUOTA_ALARM = 'quota-reset';
+const PASS_ALARM = 'pass-end';
 
-// At reset the stored state flips back, so the badge, popup and pages update without a new call.
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name !== QUOTA_ALARM) return;
-  void readPublic(['quota']).then(({ quota }) => {
-    if (!quota.exhausted) return chrome.storage.local.set({ quota: { ...quota, exhausted: false } });
-  });
+  // At reset the stored state flips back, so the badge, popup and pages update without a new call.
+  if (alarm.name === QUOTA_ALARM) {
+    void readPublic(['quota']).then(({ quota }) => {
+      if (!quota.exhausted) return chrome.storage.local.set({ quota: { ...quota, exhausted: false } });
+    });
+  }
+  // When a pass runs out, confirm with the server and go back to the free plan.
+  if (alarm.name === PASS_ALARM) void refreshPass();
 });
+
+// ---------------------------------------------------------------------------
+// GTA 6 Pass. The server is the source of truth; storage mirrors it for the popup and badge.
+// Buying opens the Gumroad checkout with this install's id, so the sale unlocks this browser
+// directly; while the checkout tab is open the worker keeps asking the server until it does.
+// ---------------------------------------------------------------------------
+
+let installId: Promise<string> | undefined;
+const install = () => (installId ??= readInstallId());
+
+/** "Brave on macOS", shown in the pass's device list. Best effort; "Chrome" when unknown. */
+function deviceLabel(): string {
+  const data = (navigator as Navigator & { userAgentData?: { brands?: Array<{ brand: string }>; platform?: string } }).userAgentData;
+  const brands = data?.brands?.map((b) => b.brand) ?? [];
+  const named = brands.find((b) => /Brave|Edge|Opera|Vivaldi/.test(b))?.replace('Microsoft ', '');
+  const browser = named ?? (brands.some((b) => b === 'Google Chrome') ? 'Chrome' : 'Chromium');
+  return data?.platform ? `${browser} on ${data.platform}` : browser;
+}
+
+/** Mirrors the server's answer into storage. A newly active pass lifts the limit at once. */
+async function applyPass(view: PassView | null): Promise<void> {
+  const current = await state;
+  const next: PassState | null = view && view.expiresAt > Date.now() ? { expiresAt: view.expiresAt, devices: view.devices } : null;
+  const patch: Partial<LocalStore> = { pass: next };
+  if (next && !current.pass) {
+    patch.checkoutAt = 0;
+    patch.passEnded = 0;
+    // Clearing the limit makes every open page ask again about the posts it left blurred.
+    if (current.quota.exhausted) patch.quota = { used: current.quota.used, limit: current.quota.limit, resetAt: current.quota.resetAt, exhausted: false };
+  }
+  if (next) void chrome.alarms.create(PASS_ALARM, { when: next.expiresAt + 1000 });
+  if (!next && current.pass) {
+    void chrome.alarms.clear(PASS_ALARM);
+    // Ran out (not removed by hand): the popup says so once.
+    if (current.pass.expiresAt <= Date.now() + 60_000) patch.passEnded = current.pass.expiresAt;
+  }
+  state = state.then((s) => ({ ...s, ...patch }));
+  await chrome.storage.local.set(patch);
+}
+
+let refreshing: Promise<PassResponse> | null = null;
+
+/** One status call at a time: a burst of classify answers asks once. */
+function refreshPass(): Promise<PassResponse> {
+  refreshing ??= (async () => {
+    const res = await callPass(SERVER_URL, 'status', { install: await install() });
+    if (res.ok) await applyPass(res.pass);
+    return res;
+  })().finally(() => (refreshing = null));
+  return refreshing;
+}
+
+/** /v1/classify reports the pass on every answer; ask for the full picture only when it changes. */
+async function syncPass(info: PassInfo | undefined): Promise<void> {
+  const { pass } = await state;
+  if (info ? pass?.expiresAt !== info.expiresAt : !!pass) await refreshPass();
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+let watching = false;
+
+/** Asks every 3 s while the checkout tab is open (up to 20 min), then a few times more after it closes. */
+async function watchCheckout(tabId: number | undefined): Promise<void> {
+  if (watching) return;
+  watching = true;
+  try {
+    const until = Date.now() + 20 * 60_000;
+    let after = 5;
+    while (Date.now() < until && after > 0) {
+      await sleep(3000);
+      const res = await refreshPass();
+      if (res.ok && res.pass) return;
+      const open = tabId !== undefined && (await chrome.tabs.get(tabId).then(() => true, () => false));
+      if (!open) after--;
+    }
+  } finally {
+    watching = false;
+  }
+}
+
+async function buyPass(): Promise<PassResponse> {
+  const url = new URL(PASS_URL);
+  url.searchParams.set('install', await install());
+  url.searchParams.set('device', deviceLabel());
+  url.searchParams.set('wanted', 'true');
+  await chrome.storage.local.set({ checkoutAt: Date.now() });
+  const tab = await chrome.tabs.create({ url: url.toString() });
+  void watchCheckout(tab.id);
+  return { ok: true, pass: null };
+}
+
+async function handlePass(msg: PassRequest): Promise<PassResponse> {
+  switch (msg.action) {
+    case 'buy':
+      return buyPass();
+    case 'status': {
+      // Opening the popup soon after a checkout resumes the wait if the worker slept through it.
+      const { checkoutAt } = await readPublic(['checkoutAt']);
+      if (checkoutAt && Date.now() - checkoutAt < 30 * 60_000) void watchCheckout(undefined);
+      return refreshPass();
+    }
+    case 'activate': {
+      const res = await callPass(SERVER_URL, 'activate', { install: await install(), key: msg.key, label: deviceLabel() });
+      if (res.ok) await applyPass(res.pass);
+      return res;
+    }
+    case 'remove': {
+      const res = await callPass(SERVER_URL, 'remove', { install: await install() });
+      if (res.ok) await applyPass(null);
+      return res;
+    }
+    case 'removeOther':
+      return callPass(SERVER_URL, 'remove', { install: await install(), key: msg.key, device: msg.device });
+  }
+}
 
 /**
  * Scores per muted topic. Cached per topic, so toggling a topic or adding a new one only asks Jev
@@ -382,6 +517,15 @@ async function init(): Promise<void> {
   refreshBadge(current);
   // A verification interrupted by the worker going to sleep is resumed here.
   if (keyStatus === 'checking') void verifyKey(await readApiKey());
+  void setGoodbye();
+}
+
+/**
+ * The page Chrome opens after Veil is removed. It carries the install id so that browser's place
+ * on a GTA 6 Pass is freed for another one.
+ */
+async function setGoodbye(): Promise<void> {
+  await chrome.runtime.setUninstallURL(`${SERVER_URL}/goodbye?i=${await install()}`).catch(() => undefined);
 }
 
 // Top-level code runs on every worker start (install, browser start, wake-up).
@@ -393,7 +537,7 @@ void init();
 // ---------------------------------------------------------------------------
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
-  void chrome.runtime.setUninstallURL(`${SERVER_URL}/goodbye`).catch(() => undefined);
+  void setGoodbye();
   if (reason === chrome.runtime.OnInstalledReason.INSTALL) void welcome();
 });
 
@@ -415,6 +559,8 @@ async function handle(msg: Message): Promise<ResponseFor<Message>> {
     case 'setReveal':
       await setReveal(msg.id, msg.revealed);
       return { ok: true };
+    case 'pass':
+      return handlePass(msg);
   }
 }
 
