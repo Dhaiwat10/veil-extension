@@ -13,6 +13,7 @@ import type { ClassifierInput, JevImageAsset, JevRequest, JevResponse, Preset, Q
 import { nextUtcMidnight, utcDay, type Counter } from './counter';
 import { goodbyeHtml } from './goodbye';
 import { privacyHtml } from './privacy';
+import { download, indexPage, subscribe, type AssetFetcher, type SignupStore } from './site';
 import { MAX_BODY_BYTES, ValidationError, validate } from './validate';
 
 export interface Config {
@@ -23,13 +24,19 @@ export interface Config {
   pricePerMTok: number;
   maxTopics: number;
   upgradeUrl: string;
-  /** Shown on the privacy policy and goodbye pages. */
+  /** Shown on the privacy policy, goodbye and landing pages. */
   contactEmail: string;
+  /** Chrome Web Store listing. Empty: the landing page offers the zip download instead. */
+  storeUrl: string;
 }
 
 export interface Deps {
   config: Config;
   counters: { install(id: string): Counter; global(): Counter };
+  /** Static site files (the ASSETS binding); serves GET /. */
+  assets?: AssetFetcher;
+  /** The notification list (the SIGNUPS KV binding). Absent: POST /v1/subscribe answers 503. */
+  signups?: SignupStore;
   /** Per-IP burst check; resolves false when over the limit. Absent (local dev) means no limit. */
   rateLimit?: (key: string) => Promise<boolean>;
   /** Lets work finish after the response (Cloudflare's ctx.waitUntil). Awaited inline when absent. */
@@ -58,6 +65,7 @@ export interface Env {
   MAX_TOPICS?: string;
   UPGRADE_URL?: string;
   CONTACT_EMAIL?: string;
+  STORE_URL?: string;
 }
 
 export function configFromEnv(env: Env): Config {
@@ -70,6 +78,7 @@ export function configFromEnv(env: Env): Config {
     maxTopics: Math.max(1, Math.floor(num(env.MAX_TOPICS, 6))),
     upgradeUrl: env.UPGRADE_URL?.trim() ?? '',
     contactEmail: env.CONTACT_EMAIL?.trim() ?? '',
+    storeUrl: env.STORE_URL?.trim() ?? '',
   };
 }
 
@@ -180,6 +189,12 @@ async function route(request: Request, deps: Deps, entry: LogEntry): Promise<Res
         'Access-Control-Max-Age': '86400',
       },
     });
+  }
+  const read = request.method === 'GET' || request.method === 'HEAD';
+  if (read && url.pathname === '/') return indexPage(request, deps.assets, deps.config.storeUrl, deps.config.contactEmail);
+  if (read && url.pathname === '/download') return download(request);
+  if (url.pathname === '/v1/subscribe') {
+    return subscribe(request, { signups: deps.signups, rateLimit: deps.rateLimit, now: (deps.now ?? Date.now)() }, entry);
   }
   if (request.method === 'GET' && url.pathname === '/health') return json(request, { ok: true });
   if (request.method === 'GET' && (url.pathname === '/privacy' || url.pathname === '/privacy/')) {

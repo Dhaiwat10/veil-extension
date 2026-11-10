@@ -9,6 +9,10 @@ interface Env extends Vars {
   COUNTERS: DurableObjectNamespace<DailyCounter>;
   /** [[ratelimits]] binding; may be missing in some local setups. */
   IP_LIMITER?: RateLimit;
+  /** Workers Static Assets (../site). */
+  ASSETS?: Fetcher;
+  /** "Notify me" list; missing until the namespace is created (see wrangler.toml). */
+  SIGNUPS?: KVNamespace;
 }
 
 export default {
@@ -18,6 +22,8 @@ export default {
     return handle(request, {
       config: configFromEnv(env),
       counters: { install: (id) => counter(`install:${id}`), global: () => counter('global') },
+      ...(env.ASSETS ? { assets: env.ASSETS } : {}),
+      ...(env.SIGNUPS ? { signups: env.SIGNUPS } : {}),
       ...(limiter ? { rateLimit: async (key: string) => (await limiter.limit({ key })).success } : {}),
       waitUntil: (p) => ctx.waitUntil(p),
     });

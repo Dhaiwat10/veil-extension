@@ -6,6 +6,12 @@ workers_dev = true
 # Public address. Cloudflare creates the DNS record and certificate on deploy (dhaiwat.com is in this account).
 routes = [{ pattern = "veil.dhaiwat.com", custom_domain = true }]
 
+# The website (landing page, images, the extension zip) is static files in ./site, served by
+# Workers Static Assets. Requests that match a file never reach the Worker; everything else
+# (/v1/*, /privacy, /goodbye, /health, /download) does. "/" runs the Worker first so it can fill in
+# STORE_URL and CONTACT_EMAIL (src/site.ts). Build the zip with `npm run site` at the repo root.
+assets = { directory = "./site", binding = "ASSETS", run_worker_first = ["/"] }
+
 # Limits and prices. Change here (or in the dashboard) without touching code.
 [vars]
 # Per install per UTC day, in Jev input tokens. ~1,100 tokens per text post with one topic,
@@ -20,6 +26,9 @@ MAX_TOPICS = "6"
 UPGRADE_URL = "https://nospoilersahead.com"
 # Contact address shown on the privacy policy (GET /privacy) and goodbye (GET /goodbye) pages. Required by the Chrome Web Store.
 CONTACT_EMAIL = "dhaiwatpandya@gmail.com"
+# Chrome Web Store listing URL. Empty: the landing page offers the zip download and install steps.
+# Set it once the listing is live; the page switches to "Add to Chrome" (no extension resubmission).
+STORE_URL = ""
 # JEV_ENDPOINT = "https://api.typesafe.ai/v1/systemone"   # override for tests or a proxy
 
 # Secret, never in this file: `npx wrangler secret put TYPESAFE_API_KEY` (local dev: server/.dev.vars).
@@ -39,6 +48,13 @@ new_sqlite_classes = ["DailyCounter"]
 name = "IP_LIMITER"
 namespace_id = "1001"
 simple = { limit = 60, period = 10 }
+
+# "Notify me" list from the landing page (POST /v1/subscribe). Key: lowercased email; value: { at }.
+# Create it once with `npx wrangler kv namespace create SIGNUPS` and paste the id it prints here.
+# Until then deploys fail on this placeholder; a missing binding makes /v1/subscribe answer 503.
+[[kv_namespaces]]
+binding = "SIGNUPS"
+id = "REPLACE_WITH_ID"
 
 [observability]
 enabled = true
