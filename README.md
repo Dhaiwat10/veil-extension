@@ -65,7 +65,7 @@ npm run build        # bundles into dist/
 2. Open x.com or youtube.com. Without a key, posts go through the server at `NSA_SERVER_URL` (default: the live server, `https://no-spoilers-ahead.dhaiwatpandya-684.workers.dev`; set `NSA_SERVER_URL=http://localhost:8787` to use `npm run dev` in `server/`, see [Server](#server)).
 3. Optional: open the extension's settings (gear in the popup) and paste your own TypeSafe API key. The dot next to the field turns green once a real test call succeeds, red if the key is rejected. With a key, the extension calls Jev directly and the server is not used.
 
-**First run.** A fresh install opens `welcome.html` once (guarded by `welcomedAt` in storage): quick picks and free text over the same muted list as the popup, a sample feed that blurs as you pick, a pin hint that goes away once Veil is on the toolbar. Updates and **Reload** on `chrome://extensions` open nothing; to see it again, remove and re-add the unpacked extension, or use **Welcome page** in the settings footer. Removing the extension opens the server's `/goodbye` page.
+**First run.** A fresh install opens `welcome.html` once (guarded by `welcomedAt` in storage): two steps in one centred column: what to mute (quick picks and free text over the same muted list as the popup), then pin Veil (an arrow points at the browser's extensions button; it goes away once Veil is pinned) and try it on Twitter or YouTube. Updates and **Reload** on `chrome://extensions` open nothing; to see it again, remove and re-add the unpacked extension, or use **Welcome page** in the settings footer. Removing the extension opens the server's `/goodbye` page.
 
 | build variable    | default                       | does |
 | ----------------- | ----------------------------- | ---- |
@@ -175,7 +175,7 @@ python3 -m http.server 8000     # or: npx serve .
 
 - **X** (`timeline.html`): the panel switches light / dim / dark, toggles the extension, simulates an invalidated extension context, adds tweets, and re-renders the whole list (cached verdicts should reapply with no flash). If a click on a blurred tweet reaches the page, it says "X would open …".
 - **Daily limit**: both fixtures have a **Daily limit** switch. On, the mock worker answers new posts with error `quota` (add a tweet or card to see it stay blurred, and the page note appear once); off is a reset, and failed posts are asked again.
-- **Welcome** (`welcome.html`): the built welcome page in an iframe with mocked `chrome.storage` and `chrome.action`. The panel toggles **Pinned** (the pin hint fades out), starts with an empty or a full muted list, and reloads. Its theme follows the system's.
+- **Welcome** (`welcome.html`): the built welcome page in an iframe with mocked `chrome.storage` and `chrome.action`. The panel toggles **Pinned** (the arrow and pin hint go away), starts with an empty or a full muted list, and reloads. Its theme follows the system's.
 - **Popup** (`popup.html`): the built popup in an iframe with a mocked `chrome.storage`, in the daily-limit, reset-soon and rejected-key states. Its theme follows the system's.
 - **YouTube** (`youtube.html`): a home grid with both `ytd-rich-grid-media` and `yt-lockup-view-model` cards, a Shorts shelf, search results with snippets, a watch-page sidebar and a comment thread with a reply, in light and dark (`html[dark]`). The panel toggles dark mode, **recycles** a card in place (new hrefs and title on the same nodes; it must re-blur before the next paint), fakes an SPA **navigation** (`yt-navigate-finish`), logs whether **hover** events reach a listing (and simulates YouTube's inline preview), invalidates the context and adds cards. If a click reaches the page, it says "YouTube would open …".
 
@@ -205,7 +205,7 @@ src/
   sites/youtube.ts, youtube.css  YouTube entry (dist/youtube.js) and its blur rules
   storage.ts            typed chrome.storage.local access and defaults
   popup.ts, options.ts, ui.css
-  welcome.ts            first-run page: quick picks, the sample feed and its demo verdict, pin hint
+  welcome.ts            first-run page: what to mute (the popup's switch list), then pin and try it
   core/icons.ts         the reveal button's eye icons (content script and welcome page)
 eval/                   labelled tweets and video listings, and the runners
 fixtures/               static X timeline, YouTube, popup and welcome pages for visual testing

@@ -3,190 +3,150 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Veil</title>
+    <title>Welcome to Veil</title>
     <link rel="stylesheet" href="ui.css" />
-    <link rel="stylesheet" href="eye.css" />
     <style>
-      :root {
-        --page: min(880px, 100% - 48px);
-        --side: 300px;
-        --gap: 32px;
-      }
-
       body {
         min-height: 100vh;
+        overflow-x: hidden;
       }
 
-      /* Header ---------------------------------------------------------------- */
-
-      .top {
-        border-bottom: 1px solid var(--border);
-      }
-
-      .top-inner {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        width: var(--page);
-        height: 52px;
-        margin: 0 auto;
-      }
-
-      .link {
-        border-radius: 4px;
-        color: var(--text-2);
-        font-size: 12px;
-        font-weight: 510;
-        text-decoration: none;
-        transition: color var(--fast) var(--ease);
-      }
-
-      .link:hover {
-        color: var(--text);
-      }
-
-      /* Page ------------------------------------------------------------------ */
-
+      /* One centred column; each step fills it on its own. */
       .page {
-        width: var(--page);
-        margin: 0 auto;
-        padding: 56px 0 72px;
-      }
-
-      h1 {
-        margin: 0 0 36px;
-        font-size: 24px;
-        font-weight: 590;
-        line-height: 1.25;
-        letter-spacing: -0.022em;
-      }
-
-      .grid {
         display: grid;
-        grid-template-columns: var(--side) 1fr;
-        grid-template-rows: auto auto 1fr;
-        grid-template-areas:
-          "mutes feed"
-          "pin feed"
-          "actions feed";
-        column-gap: var(--gap);
-        align-items: start;
+        place-items: center;
+        min-height: 100vh;
+        padding: 72px 16px 88px;
       }
 
-      .mutes { grid-area: mutes; }
-      .pin { grid-area: pin; }
-      .actions { grid-area: actions; }
-      .feed-section { grid-area: feed; min-width: 0; }
-
-      .section-head {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        height: 18px;
-        margin: 0 0 8px;
-        padding: 0 13px;
+      .step {
+        display: grid;
+        justify-items: center;
+        width: min(380px, 100%);
+        text-align: center;
+        animation: enter 240ms var(--ease) both;
       }
 
-      .label {
-        margin: 0;
-        color: var(--text-2);
-        font-size: 12px;
-        font-weight: 510;
-      }
-
-      .count {
-        color: var(--text-2);
-        font-size: 12px;
-        font-weight: 560;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .panel {
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
-        background: var(--panel);
-        box-shadow: var(--highlight), var(--shadow);
-      }
-
-      /* Muted content ---------------------------------------------------------- */
-
-      .chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        padding: 12px 12px 10px;
-      }
-
-      .chips:empty {
+      .step[hidden] {
         display: none;
       }
 
-      button.chip {
-        max-width: 100%;
-        height: 26px;
-        border-color: var(--border-strong);
-        color: var(--text-2);
-        cursor: pointer;
-        transition:
-          background-color var(--fast) var(--ease),
-          border-color var(--fast) var(--ease),
-          color var(--fast) var(--ease);
+      @keyframes enter {
+        from { opacity: 0; transform: translateY(6px); }
       }
 
-      button.chip span {
+      .mark {
+        width: 44px;
+        height: 44px;
+        margin-bottom: 22px;
+        border-radius: 12px;
+      }
+
+      .mark svg {
+        width: 26px;
+        height: 26px;
+      }
+
+      h1 {
+        margin: 0 0 28px;
+        font-size: 28px;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: -0.028em;
+      }
+
+      /* Step 1: what to mute ----------------------------------------------------- */
+
+      .picker {
+        width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--panel);
+        box-shadow: var(--highlight), var(--shadow);
+        text-align: left;
+      }
+
+      /* The same switch list as the popup: what you set here is what you'll see there. */
+      .items {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        height: 48px;
+        padding: 0 16px 0 18px;
+        font-size: 14px;
+        cursor: pointer;
+        transition: background-color var(--fast) var(--ease);
+      }
+
+      .row + .row {
+        border-top: 1px solid var(--border);
+      }
+
+      .row:hover {
+        background: var(--hover);
+      }
+
+      .row-label {
+        flex: 1;
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-      }
-
-      button.chip::before {
-        background: var(--grey);
-        box-shadow: none;
-        transition: background-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
-      }
-
-      button.chip:hover {
-        background: var(--hover);
         color: var(--text);
+        transition: color var(--base) var(--ease);
       }
 
-      button.chip[aria-pressed="true"] {
-        border-color: var(--accent);
-        background: var(--accent-soft);
-        color: var(--text);
+      .row[data-enabled="false"] .row-label {
+        color: var(--text-2);
       }
 
-      button.chip[aria-pressed="true"]::before {
-        background: var(--accent);
-        box-shadow: 0 0 0 3px var(--accent-soft);
+      .row .switch {
+        width: 34px;
+        height: 20px;
       }
 
-      button.chip[aria-invalid="true"] {
+      .row .switch::after {
+        width: 16px;
+        height: 16px;
+      }
+
+      .row .switch[aria-checked="true"]::after {
+        transform: translateX(14px);
+      }
+
+      .row .switch[aria-invalid="true"] {
         animation: nudge 220ms var(--ease);
       }
 
       .add {
         display: flex;
         align-items: center;
-        gap: 4px;
-        height: 40px;
-        padding: 0 10px 0 6px;
+        gap: 6px;
+        height: 52px;
+        padding: 0 12px 0 10px;
       }
 
-      .chips:not(:empty) + .add {
+      .items:not(:empty) + .add {
         border-top: 1px solid var(--border);
       }
 
       .add input {
         flex: 1;
         min-width: 0;
-        height: 28px;
-        padding: 0 6px;
+        height: 34px;
+        padding: 0 8px;
         border: 0;
-        border-radius: 5px;
+        border-radius: 6px;
         outline: 0;
         background: transparent;
         color: var(--text);
+        font-size: 14px;
         transition: box-shadow var(--fast) var(--ease);
       }
 
@@ -205,14 +165,14 @@
       }
 
       .add-btn {
-        width: 30px;
-        height: 24px;
+        width: 32px;
+        height: 32px;
         color: var(--text-3);
       }
 
       .add-btn svg {
-        width: 14px;
-        height: 14px;
+        width: 16px;
+        height: 16px;
       }
 
       .add-btn:disabled {
@@ -227,272 +187,262 @@
         background: var(--accent-soft);
       }
 
-      /* Pin hint ---------------------------------------------------------------- */
-
-      .pin {
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        margin-top: 16px;
-        padding: 10px 14px 10px 10px;
-        transition: opacity var(--base) var(--ease);
-      }
-
-      .pin[hidden] {
-        display: none;
-      }
-
-      .pin[data-leaving] {
-        opacity: 0;
-      }
-
-      .pin svg {
-        width: 92px;
-        height: 52px;
-      }
-
-      .pin-label {
-        color: var(--text);
-        font-weight: 510;
-        letter-spacing: -0.006em;
-      }
-
-      .pin .ill-surface { fill: var(--bg); stroke: var(--border-strong); }
-      .pin .ill-card { fill: var(--raised); stroke: var(--border-strong); }
-      .pin .ill-line { fill: var(--border-strong); }
-      .pin .ill-icon { stroke: var(--text-3); }
-      .pin .ill-pin { stroke: var(--accent); }
-      .pin .ill-ring { fill: var(--accent-soft); }
-      .pin .ill-glyph { fill: #111214; }
-      .pin .ill-glyph-eye { stroke: #f7f8f8; }
-      .pin .ill-pupil { fill: var(--accent); }
-
-      .pin .ill-ring {
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: ring 1600ms var(--ease) infinite alternate;
-      }
-
-      @keyframes ring {
-        from { transform: scale(0.8); opacity: 0.5; }
-        to { transform: scale(1.1); opacity: 1; }
-      }
-
-      /* Actions ----------------------------------------------------------------- */
+      /* Buttons ------------------------------------------------------------------- */
 
       .actions {
         display: flex;
-        gap: 8px;
-        margin-top: 16px;
-      }
-
-      .actions .btn {
-        height: 32px;
-        padding: 0 14px;
-        font-size: 13px;
-        text-decoration: none;
-      }
-
-      /* Sample feed ------------------------------------------------------------- */
-
-      .feed {
-        margin: 0;
-        padding: 0;
-        list-style: none;
-        overflow: hidden;
-      }
-
-      .post {
-        position: relative;
-        display: grid;
-        grid-template-columns: 32px 1fr;
+        flex-wrap: wrap;
+        justify-content: center;
         gap: 10px;
-        padding: 12px 40px 13px 14px;
+        margin-top: 24px;
       }
 
-      .post + .post {
-        border-top: 1px solid var(--border);
-      }
-
-      .avatar {
-        width: 32px;
-        height: 32px;
-        border-radius: 50%;
-        background: linear-gradient(135deg, var(--a), var(--b));
-        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
-      }
-
-      .post-body {
-        min-width: 0;
-      }
-
-      .post-head {
-        display: flex;
-        align-items: baseline;
-        gap: 6px;
-        min-width: 0;
-        white-space: nowrap;
-      }
-
-      .name {
-        font-weight: 590;
-        letter-spacing: -0.008em;
-      }
-
-      .handle {
-        overflow: hidden;
-        color: var(--text-3);
-        text-overflow: ellipsis;
-      }
-
-      .post-text {
-        margin: 2px 0 0;
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 18px;
+        border: 1px solid var(--border-strong);
+        border-radius: 8px;
+        background: var(--raised);
+        box-shadow: var(--highlight), var(--shadow);
         color: var(--text);
-        overflow-wrap: anywhere;
+        font-size: 14px;
+        font-weight: 540;
+        letter-spacing: -0.008em;
+        text-decoration: none;
+        cursor: pointer;
+        transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease), transform var(--fast) var(--ease);
       }
 
-      .photo {
-        margin-top: 10px;
-        height: 168px;
-        width: 100%;
+      .btn:hover {
+        border-color: color-mix(in srgb, var(--text) 22%, transparent);
+      }
+
+      .btn:active {
+        transform: scale(0.98);
+      }
+
+      .btn-primary {
+        border-color: transparent;
+        background: var(--accent);
+        color: var(--on-accent);
+      }
+
+      .btn-primary:hover {
+        border-color: transparent;
+        background: color-mix(in srgb, var(--accent) 88%, white);
+      }
+
+      .btn svg {
+        width: 16px;
+        height: 16px;
+      }
+
+      .back {
+        margin-top: 18px;
+        padding: 4px 8px;
+        border: 0;
+        border-radius: 6px;
+        background: none;
+        color: var(--text-3);
+        font-size: 13px;
+        cursor: pointer;
+        transition: color var(--fast) var(--ease);
+      }
+
+      .back:hover {
+        color: var(--text);
+      }
+
+      /* Step 2: pin ------------------------------------------------------------- */
+
+      .how {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        margin: -8px 0 6px;
+        padding: 12px 16px;
+        border: 1px solid var(--border);
         border-radius: 10px;
-        box-shadow: inset 0 0 0 1px var(--border);
-        background: var(--photo);
-        /* Keeps the blur inside the photo, also while it fades out. */
-        clip-path: inset(0 round 10px);
+        background: var(--panel);
+        color: var(--text-2);
+        font-size: 13px;
       }
 
-      .nsa-eye[hidden] {
+      .how[hidden] {
         display: none;
       }
 
-      /* Blur: the real eye button (eye.css) and the real blur strengths. */
-      .feed .nsa-eye:not([data-surface="media"]) {
-        --nsa-fg: var(--text);
-        --nsa-bg: var(--panel);
+      .key {
+        display: inline-grid;
+        place-items: center;
+        width: 34px;
+        height: 34px;
+        border: 1px solid var(--border-strong);
+        border-radius: 9px;
+        background: var(--raised);
+        color: var(--text);
       }
 
-      .post .post-text {
-        --nsa-blur: var(--nsa-text-hidden);
+      .key svg {
+        width: 18px;
+        height: 18px;
       }
 
-      .post .photo {
-        --nsa-blur: var(--nsa-media-hidden);
+      .key.pin-key {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--accent);
       }
 
-      /* Fade toward visible states only; blurring again is instant, like on X. */
-      .post:is([data-state="clear"], [data-state="revealed"], [data-state="media"]) :is(.post-text, .photo) {
-        transition: filter var(--nsa-fade) ease-out;
+      .how .arrow-sm {
+        width: 14px;
+        height: 14px;
+        color: var(--text-3);
       }
 
-      .post[data-state="spoiler"] :is(.post-text, .photo),
-      .post[data-state="media"] .photo {
-        filter: blur(var(--nsa-blur));
-        -webkit-user-select: none;
-        user-select: none;
-        cursor: pointer;
-
-        & * {
-          pointer-events: none;
-        }
+      /* The arrow at the top right of the page, pointing up at the browser's extensions button. */
+      .toolbar-arrow {
+        position: fixed;
+        top: 6px;
+        right: 44px;
+        z-index: 2;
+        display: grid;
+        justify-items: end;
+        gap: 2px;
+        pointer-events: none;
+        transition: opacity var(--base) var(--ease);
       }
 
-      /* Narrow ------------------------------------------------------------------- */
+      .toolbar-arrow[hidden] {
+        display: none;
+      }
 
-      @media (max-width: 720px) {
-        .page {
-          padding-top: 40px;
-        }
+      .toolbar-arrow[data-leaving] {
+        opacity: 0;
+      }
 
-        h1 {
-          margin-bottom: 28px;
-          font-size: 22px;
-        }
+      .toolbar-arrow svg {
+        width: 132px;
+        height: 154px;
+        filter: drop-shadow(0 0 12px var(--accent-soft));
+        color: var(--accent);
+        animation: point 1.6s var(--ease) infinite;
+      }
 
-        .grid {
-          grid-template-columns: 1fr;
-          grid-template-rows: none;
-          grid-template-areas: "mutes" "feed" "pin" "actions";
-        }
+      @keyframes point {
+        0%, 100% { transform: translate(0, 0); }
+        50% { transform: translate(3px, -6px); }
+      }
 
-        .feed-section {
-          margin-top: 24px;
-        }
+      /* Footer -------------------------------------------------------------------- */
 
-        .pin {
-          margin-top: 24px;
-        }
+      .foot {
+        position: fixed;
+        inset: auto 0 18px;
+        text-align: center;
+      }
+
+      .foot a {
+        border-radius: 4px;
+        color: var(--text-3);
+        font-size: 12px;
+        text-decoration: none;
+        transition: color var(--fast) var(--ease);
+      }
+
+      .foot a:hover {
+        color: var(--text-2);
+      }
+
+      @media (max-width: 560px) {
+        h1 { font-size: 24px; }
+        .toolbar-arrow { right: 12px; }
+        .toolbar-arrow svg { width: 88px; height: 104px; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .step, .toolbar-arrow svg { animation: none; }
       }
     </style>
   </head>
   <body>
-    <header class="top">
-      <div class="top-inner">
-        <span class="brand">
-          <span class="glyph" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M3 12C5.3 7.7 8.3 5.6 12 5.6S18.7 7.7 21 12c-2.3 4.3-5.3 6.4-9 6.4S5.3 16.3 3 12Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-              <circle class="pupil" cx="12" cy="12" r="3" />
-            </svg>
-          </span>
-          <span class="wordmark">Veil</span>
-        </span>
-        <a class="link" id="privacy" href="#" target="_blank" rel="noopener">Privacy</a>
-      </div>
-    </header>
-
     <main class="page">
-      <h1>Mute anything on X and YouTube.</h1>
-
-      <div class="grid">
-        <section class="mutes" aria-labelledby="muted-label">
-          <div class="section-head">
-            <h2 class="label" id="muted-label">Muted content</h2>
-          </div>
-          <div class="panel">
-            <div class="chips" id="chips"></div>
-            <form class="add" id="add-form" autocomplete="off">
-              <input id="add-input" type="text" maxlength="60" spellcheck="false" placeholder="Dune spoilers" aria-label="Add a topic to mute" />
-              <button class="icon-btn add-btn" type="submit" aria-label="Add topic" title="Add">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-              </button>
-            </form>
-          </div>
-        </section>
-
-        <section class="feed-section" aria-labelledby="feed-label">
-          <div class="section-head">
-            <h2 class="label" id="feed-label">Sample posts</h2>
-            <span class="count" id="count">0</span>
-          </div>
-          <ul class="panel feed" id="feed"></ul>
-        </section>
-
-        <div class="panel pin" id="pin" hidden>
-          <!-- The toolbar's extensions menu: the puzzle piece, and Veil's row with its pin. -->
-          <svg viewBox="0 0 92 52" fill="none" aria-hidden="true">
-            <rect class="ill-surface" x="0.5" y="0.5" width="91" height="18" rx="5" />
-            <rect class="ill-line" x="7" y="7.5" width="36" height="4" rx="2" />
-            <path class="ill-icon" d="M71 6.5h3.2a1.6 1.6 0 1 1 3.2 0h3.1v3.1a1.6 1.6 0 1 1 0 3.2v3.2h-3.1a1.6 1.6 0 1 0-3.2 0H71v-3.2a1.6 1.6 0 1 0 0-3.2Z" stroke-width="1.1" stroke-linejoin="round" />
-            <rect class="ill-card" x="22.5" y="23.5" width="69" height="26" rx="6" />
-            <rect class="ill-glyph" x="29" y="30" width="13" height="13" rx="3.5" />
-            <path class="ill-glyph-eye" d="M31.2 36.5c1.1-2 2.6-3 4.3-3s3.2 1 4.3 3c-1.1 2-2.6 3-4.3 3s-3.2-1-4.3-3Z" stroke-width="1" stroke-linejoin="round" />
-            <circle class="ill-pupil" cx="35.5" cy="36.5" r="1.2" />
-            <rect class="ill-line" x="47" y="34.5" width="20" height="4" rx="2" />
-            <circle class="ill-ring" cx="80" cy="36.5" r="8" />
-            <path class="ill-pin" d="M78 32.5h4M78.6 32.5v3.2l-1.6 1.9h6l-1.6-1.9v-3.2M80 37.6v3.4" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+      <!-- Step 1: what to mute -->
+      <section class="step" id="step-topics" aria-labelledby="topics-title">
+        <span class="glyph mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M3 12C5.3 7.7 8.3 5.6 12 5.6S18.7 7.7 21 12c-2.3 4.3-5.3 6.4-9 6.4S5.3 16.3 3 12Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+            <circle class="pupil" cx="12" cy="12" r="3" />
           </svg>
-          <span class="pin-label">Pin Veil</span>
+        </span>
+        <h1 id="topics-title">What should Veil hide?</h1>
+
+        <div class="picker">
+          <ul class="items" id="items" aria-labelledby="topics-title"></ul>
+          <form class="add" id="add-form" autocomplete="off">
+            <input id="add-input" type="text" maxlength="60" spellcheck="false" placeholder="Add a topic, like Severance spoilers" aria-label="Add a topic to mute" />
+            <button class="icon-btn add-btn" type="submit" aria-label="Add topic" title="Add">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </button>
+          </form>
         </div>
 
         <div class="actions">
-          <a class="btn btn-primary" href="https://x.com/home" target="_blank" rel="noopener">Open X</a>
-          <a class="btn" href="https://www.youtube.com/" target="_blank" rel="noopener">Open YouTube</a>
+          <button class="btn btn-primary" id="continue" type="button">Continue</button>
         </div>
-      </div>
+      </section>
+
+      <!-- Step 2: pin, then try it -->
+      <section class="step" id="step-ready" aria-labelledby="ready-title" hidden>
+        <span class="glyph mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M3 12C5.3 7.7 8.3 5.6 12 5.6S18.7 7.7 21 12c-2.3 4.3-5.3 6.4-9 6.4S5.3 16.3 3 12Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+            <circle class="pupil" cx="12" cy="12" r="3" />
+          </svg>
+        </span>
+        <h1 id="ready-title">Pin Veil for quick access</h1>
+
+        <!-- The two clicks, as icons: the extensions (puzzle) button, then the pin next to Veil. -->
+        <div class="how" id="how" aria-label="Click the extensions button, then the pin next to Veil">
+          <span class="key" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19.44 7.85c-.05.32.06.65.29.88l1.57 1.57a2.4 2.4 0 0 1 0 3.4l-1.61 1.61a.98.98 0 0 1-.84.28c-.47-.07-.8-.48-.97-.93a2.5 2.5 0 1 0-3.21 3.22c.44.16.85.5.92.97a.98.98 0 0 1-.27.83l-1.61 1.61a2.4 2.4 0 0 1-3.41 0l-1.57-1.57a1.03 1.03 0 0 0-.87-.29c-.5.07-.84.5-1.02.97a2.5 2.5 0 1 1-3.24-3.24c.46-.18.9-.53.97-1.02a1.03 1.03 0 0 0-.29-.87l-1.57-1.57a2.4 2.4 0 0 1 0-3.41L4.23 8.77c.24-.24.58-.35.92-.3.51.07.87.53 1.07 1.01a2.5 2.5 0 1 0 3.26-3.26c-.48-.2-.93-.56-1.01-1.07-.05-.34.06-.68.3-.92l1.53-1.53a2.4 2.4 0 0 1 3.4 0l1.57 1.57c.23.23.56.34.88.29.5-.07.84-.5 1.02-.97a2.5 2.5 0 1 1 3.24 3.24c-.47.18-.9.53-.97 1.02Z" />
+            </svg>
+          </span>
+          <svg class="arrow-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6" />
+          </svg>
+          <span class="key pin-key" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 4h6M10 4v5.5L7.5 13h9L14 9.5V4M12 13v7" />
+            </svg>
+          </span>
+        </div>
+
+        <div class="actions">
+          <a class="btn btn-primary" href="https://x.com/home" target="_blank" rel="noopener">Try it on Twitter</a>
+          <a class="btn" href="https://www.youtube.com/" target="_blank" rel="noopener">Try it on YouTube</a>
+        </div>
+
+        <button class="back" id="back" type="button">Back</button>
+      </section>
     </main>
+
+    <!-- Points up at the browser toolbar's extensions button (Chrome, Brave, Edge: top right). -->
+    <div class="toolbar-arrow" id="toolbar-arrow" aria-hidden="true" hidden>
+      <svg viewBox="0 0 96 112" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 106C20 70 44 44 78 14" />
+        <path d="M62 12l17-1-3 17" />
+      </svg>
+    </div>
+
+    <footer class="foot"><a id="privacy" href="#" target="_blank" rel="noopener">Privacy</a></footer>
 
     <script src="welcome.js"></script>
   </body>
