@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Welcome fixture</title>
+    <!--
+      Renders the built welcome page (dist/welcome.html + welcome.js) in an iframe with a mocked
+      chrome.storage and chrome.action, so its states can be checked without installing the extension.
+      Needs `npm run build` first. Theme follows prefers-color-scheme, like the real page.
+    -->
+    <style>
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        display: flex;
+        background: #6b6f76;
+        font: 12px/1.4 ui-sans-serif, system-ui, sans-serif;
+      }
+      iframe {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        border: 0;
+        background: transparent;
+      }
+      .rig {
+        position: fixed;
+        right: 12px;
+        bottom: 12px;
+        display: grid;
+        gap: 6px;
+        width: 180px;
+        padding: 12px;
+        border-radius: 12px;
+        background: #111214;
+        color: #e6e6e6;
+        box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+      }
+      .rig button {
+        font: inherit;
+        color: inherit;
+        padding: 5px 6px;
+        border-radius: 6px;
+        border: 1px solid #2a2c30;
+        background: #1a1b1e;
+        cursor: pointer;
+        text-align: left;
+      }
+      .rig button[aria-pressed="true"] {
+        background: #2d3150;
+        border-color: #4b5280;
+      }
+      .rig output {
+        color: #9aa0a6;
+        font-family: ui-monospace, monospace;
+        font-size: 11px;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <iframe id="page" title="Welcome page"></iframe>
+    <aside class="rig" aria-label="Fixture controls">
+      <button id="pinned" aria-pressed="false">Pinned</button>
+      <button id="empty">Start empty</button>
+      <button id="full">List full</button>
+      <button id="reload">Reload</button>
+      <output id="out"></output>
+    </aside>
+
+    <script>
+      const DEFAULT_MUTES = [{ id: 'spoilers:gta 6', label: 'GTA 6 spoilers', enabled: true }];
+      const store = {
+        settings: { enabled: true, sensitivity: 'balanced', scanImages: true, mutes: structuredClone(DEFAULT_MUTES) },
+        keyStatus: 'unset',
+      };
+      const storageListeners = new Set();
+      const pinListeners = new Set();
+      let pinned = false;
+      const out = document.getElementById('out');
+      const log = (s) => (out.textContent = s);
+      const logMutes = () =>
+        log(store.settings.mutes.map((m) => `${m.enabled ? '●' : '○'} ${m.label}`).join('\n') || '(no mutes)');
+
+      // The welcome page's view of chrome.*: storage.local + onChanged, runtime, action.
+      window.__makeChrome = () => {
+        const pick = (keys) => {
+          const list = keys == null ? Object.keys(store) : Array.isArray(keys) ? keys : [keys];
+          return Object.fromEntries(list.filter((k) => k in store).map((k) => [k, structuredClone(store[k])]));
+        };
+        storageListeners.clear();
+        pinListeners.clear();
+        return {
+          runtime: {
+            id: 'fixture',
+            getURL: (p) => new URL(p, location.href.replace(/fixtures\/.*$/, 'dist/')).href,
+            openOptionsPage: async () => log('would open the options page'),
+            getManifest: () => ({ version: '0.1.0' }),
+          },
+          action: {
+            getUserSettings: async () => ({ isOnToolbar: pinned }),
+            onUserSettingsChanged: { addListener: (fn) => pinListeners.add(fn), removeListener: (fn) => pinListeners.delete(fn) },
+          },
+          storage: {
+            local: {
+              get: async (keys) => pick(keys),
+              async set(obj) {
+                const changes = {};
+                for (const [k, v] of Object.entries(obj)) {
+                  changes[k] = { oldValue: store[k], newValue: v };
+                  store[k] = structuredClone(v);
+                }
+                if (obj.settings) logMutes();
+                for (const fn of storageListeners) fn(changes, 'local');
+              },
+            },
+            onChanged: { addListener: (fn) => storageListeners.add(fn), removeListener: (fn) => storageListeners.delete(fn) },
+          },
+        };
+      };
+
+      const frame = document.getElementById('page');
+      async function load() {
+        const html = await (await fetch('../dist/welcome.html', { cache: 'no-store' })).text();
+        const head = '<head><base href="../dist/"><script>window.chrome = parent.__makeChrome(window);<\/script>';
+        frame.srcdoc = html.replace('<head>', head);
+        logMutes();
+      }
+
+      document.getElementById('pinned').addEventListener('click', (e) => {
+        pinned = !pinned;
+        e.currentTarget.setAttribute('aria-pressed', String(pinned));
+        for (const fn of pinListeners) fn({ isOnToolbar: pinned });
+      });
+      document.getElementById('empty').addEventListener('click', () => {
+        store.settings.mutes = [];
+        load();
+      });
+      document.getElementById('full').addEventListener('click', () => {
+        const labels = ['GTA 6 spoilers', 'Dune spoilers', 'Severance spoilers', 'The Bear spoilers', 'F1 spoilers', 'Arcane spoilers', 'Andor spoilers', 'Silo spoilers', 'Shogun spoilers', 'Fallout spoilers', 'Elden Ring spoilers', 'One Piece spoilers'];
+        store.settings.mutes = labels.map((label) => ({ id: `spoilers:${label.toLowerCase().replace(/ spoilers$/, '')}`, label, enabled: true }));
+        load();
+      });
+      document.getElementById('reload').addEventListener('click', load);
+      load();
+    </script>
+  </body>
+</html>
