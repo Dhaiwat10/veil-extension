@@ -26,9 +26,9 @@ Each post is checked as it scrolls into view. A match is blurred in place, and o
 
 Works on Twitter/X timelines, YouTube home, search, the watch-page sidebar and comments.
 
-Free to use, with a daily limit. Your posts are checked and discarded, never stored. No account, no ads, no tracking.
+Free to use, with a daily limit. Posts are checked and discarded, never stored. No account, no ads, no tracking.
 
-Privacy policy: https://no-spoilers-ahead.dhaiwatpandya-684.workers.dev/privacy
+Privacy policy: https://veil.dhaiwat.com/privacy
 ```
 
 **Category**: Productivity (alternative: Social & Communication)
@@ -63,7 +63,7 @@ Veil blurs posts on Twitter/X and YouTube that match topics the user chooses to 
 | `storage` | Saves the user's muted topics, settings, an anonymous install ID for the free daily limit, and which posts they revealed, on their device. |
 | `alarms` | Clears the "daily limit reached" state at the daily reset, so the toolbar badge and blurred posts update without the user doing anything. |
 | Host `https://x.com/*`, `https://twitter.com/*`, `https://www.youtube.com/*` (content scripts) | Reads the text of posts as they scroll into view and blurs the ones that match a muted topic. This is the extension's only function. |
-| Host `https://no-spoilers-ahead.dhaiwatpandya-684.workers.dev/*` | The extension's own classification server. It receives a post's text (and optionally its thumbnail) and returns whether it matches a muted topic. |
+| Host `https://veil.dhaiwat.com/*` | The extension's own classification server. It receives a post's text (and optionally its thumbnail) and returns whether it matches a muted topic. |
 | Host `https://api.typesafe.ai/*` | Used only if the user enters their own TypeSafe API key in settings: posts are then classified directly by TypeSafe instead of through our server. |
 | Host `https://pbs.twimg.com/*`, `https://i.ytimg.com/*` | Downloads a post's image or video thumbnail (from the same servers the page already loads it from) so it can be checked for spoilers when "Scan images" is on. |
 
@@ -78,7 +78,7 @@ Then tick all three certifications:
 - I do not use or transfer user data for purposes that are unrelated to my item's single purpose.
 - I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-**Privacy policy URL**: https://no-spoilers-ahead.dhaiwatpandya-684.workers.dev/privacy
+**Privacy policy URL**: https://veil.dhaiwat.com/privacy
 
 ---
 

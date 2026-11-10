@@ -62,18 +62,18 @@ npm run build        # bundles into dist/
 ```
 
 1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick `dist/`.
-2. Open x.com or youtube.com. Without a key, posts go through the server at `NSA_SERVER_URL` (default: the live server, `https://no-spoilers-ahead.dhaiwatpandya-684.workers.dev`; set `NSA_SERVER_URL=http://localhost:8787` to use `npm run dev` in `server/`, see [Server](#server)).
+2. Open x.com or youtube.com. Without a key, posts go through the server at `NSA_SERVER_URL` (default: the live server, `https://veil.dhaiwat.com`; set `NSA_SERVER_URL=http://localhost:8787` to use `npm run dev` in `server/`, see [Server](#server)).
 3. Optional: open the extension's settings (gear in the popup) and paste your own TypeSafe API key. The dot next to the field turns green once a real test call succeeds, red if the key is rejected. With a key, the extension calls Jev directly and the server is not used.
 
 **First run.** A fresh install opens `welcome.html` once (guarded by `welcomedAt` in storage): two steps in one centred column: what to mute (quick picks and free text over the same muted list as the popup), then pin Veil (an arrow points at the browser's extensions button; it goes away once Veil is pinned) and try it on Twitter or YouTube. Updates and **Reload** on `chrome://extensions` open nothing; to see it again, remove and re-add the unpacked extension, or use **Welcome page** in the settings footer. Removing the extension opens the server's `/goodbye` page.
 
 | build variable    | default                       | does |
 | ----------------- | ----------------------------- | ---- |
-| `NSA_SERVER_URL`  | the live server (`https://no-spoilers-ahead.dhaiwatpandya-684.workers.dev`) | the classification server; its origin is added to `dist/manifest.json` host permissions |
+| `NSA_SERVER_URL`  | the live server (`https://veil.dhaiwat.com`) | the classification server; its origin is added to `dist/manifest.json` host permissions |
 | `NSA_UPGRADE_URL` | `https://nospoilersahead.com` | the popup's "Get the full version" page. **TODO:** placeholder until the landing page / checkout exists; the server's `UPGRADE_URL` overrides it at runtime |
 
 ```sh
-NSA_SERVER_URL=https://no-spoilers-ahead.<account>.workers.dev npm run build
+NSA_SERVER_URL=https://veil.dhaiwat.com npm run build
 ```
 
 | script              | does                                                |
@@ -156,8 +156,8 @@ npx wrangler secret put TYPESAFE_API_KEY
 Then:
 
 ```sh
-npx wrangler deploy                                        # prints https://no-spoilers-ahead.<account>.workers.dev
-cd .. && NSA_SERVER_URL=https://no-spoilers-ahead.<account>.workers.dev npm run build
+npx wrangler deploy                                        # serves https://veil.dhaiwat.com (custom domain in wrangler.toml)
+cd .. && NSA_SERVER_URL=https://veil.dhaiwat.com npm run build
 ```
 
 Set `UPGRADE_URL` in `wrangler.toml` (and `NSA_UPGRADE_URL` for the build) to the real page before launch.

@@ -3,6 +3,8 @@ name = "no-spoilers-ahead"
 main = "src/index.ts"
 compatibility_date = "2026-10-01"
 workers_dev = true
+# Public address. Cloudflare creates the DNS record and certificate on deploy (dhaiwat.com is in this account).
+routes = [{ pattern = "veil.dhaiwat.com", custom_domain = true }]
 
 # Limits and prices. Change here (or in the dashboard) without touching code.
 [vars]

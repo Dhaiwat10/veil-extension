@@ -1,6 +1,6 @@
 // Bundles the extension into dist/. `node build.mjs` builds once; `--watch` rebuilds on change.
 //
-//   NSA_SERVER_URL   our classification server (default: the live server, https://no-spoilers-ahead.dhaiwatpandya-684.workers.dev;
+//   NSA_SERVER_URL   our classification server (default: the live server, https://veil.dhaiwat.com;
 //                    use http://localhost:8787 for `wrangler dev`);
 //                    its origin is added to dist/manifest.json host_permissions
 //   NSA_UPGRADE_URL  the "Get the full version" page (default https://nospoilersahead.com, TODO)
@@ -26,7 +26,7 @@ function urlFromEnv(name, fallback) {
   return url.toString().replace(/\/$/, '');
 }
 
-const serverUrl = urlFromEnv('NSA_SERVER_URL', 'https://no-spoilers-ahead.dhaiwatpandya-684.workers.dev');
+const serverUrl = urlFromEnv('NSA_SERVER_URL', 'https://veil.dhaiwat.com');
 const upgradeUrl = urlFromEnv('NSA_UPGRADE_URL', 'https://nospoilersahead.com');
 const serverPermission = `${new URL(serverUrl).origin}/*`;
 
