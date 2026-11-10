@@ -54,7 +54,7 @@ simple = { limit = 60, period = 10 }
 # Until then deploys fail on this placeholder; a missing binding makes /v1/subscribe answer 503.
 [[kv_namespaces]]
 binding = "SIGNUPS"
-id = "REPLACE_WITH_ID"
+id = "6fdb487c3be84a3d9e50723e00bd6364"
 
 [observability]
 enabled = true
