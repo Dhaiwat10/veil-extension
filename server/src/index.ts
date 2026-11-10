@@ -21,7 +21,7 @@ export default {
     const limiter = env.IP_LIMITER;
     return handle(request, {
       config: configFromEnv(env),
-      counters: { install: (id) => counter(`install:${id}`), global: () => counter('global') },
+      counters: { install: (id) => counter(`install:${id}`), global: () => counter('global'), total: () => counter('total') },
       ...(env.ASSETS ? { assets: env.ASSETS } : {}),
       ...(env.SIGNUPS ? { signups: env.SIGNUPS } : {}),
       ...(limiter ? { rateLimit: async (key: string) => (await limiter.limit({ key })).success } : {}),

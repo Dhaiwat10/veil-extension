@@ -9,4 +9,4 @@ declare const NSA_UPGRADE_URL: string | undefined;
 export const SERVER_URL: string = typeof NSA_SERVER_URL === 'string' ? NSA_SERVER_URL : 'http://localhost:8787';
 
 /** "Get the full version" page. TODO: the real landing page / checkout. */
-export const UPGRADE_URL: string = typeof NSA_UPGRADE_URL === 'string' ? NSA_UPGRADE_URL : 'https://nospoilersahead.com';
+export const UPGRADE_URL: string = typeof NSA_UPGRADE_URL === 'string' ? NSA_UPGRADE_URL : 'https://veil.dhaiwat.com/#unlimited';

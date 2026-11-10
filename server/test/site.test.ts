@@ -51,7 +51,23 @@ describe('POST /v1/subscribe', () => {
     expect(status).toBe(200);
     expect(json).toEqual({ ok: true });
     expect([...kv.data.keys()]).toEqual(['someone@example.com']);
-    expect(JSON.parse(kv.data.get('someone@example.com')!)).toEqual({ at: '2026-11-20T12:00:00.000Z' });
+    expect(JSON.parse(kv.data.get('someone@example.com')!)).toEqual({ at: '2026-11-20T12:00:00.000Z', lists: ['store'] });
+  });
+
+  it('records the unlimited list, and adds a second list to an existing signup', async () => {
+    const { deps, kv } = setup();
+    expect((await subscribe(deps, { email: 'a@example.com', list: 'unlimited' })).status).toBe(200);
+    expect(JSON.parse(kv.data.get('a@example.com')!)).toEqual({ at: '2026-11-20T12:00:00.000Z', lists: ['unlimited'] });
+    kv.data.set('b@example.com', JSON.stringify({ at: '2026-11-01T00:00:00.000Z' })); // signed up before lists existed
+    expect((await subscribe(deps, { email: 'b@example.com', list: 'unlimited' })).status).toBe(200);
+    expect(JSON.parse(kv.data.get('b@example.com')!)).toEqual({ at: '2026-11-01T00:00:00.000Z', lists: ['store', 'unlimited'] });
+  });
+
+  it('rejects an unknown list', async () => {
+    const { deps, kv } = setup();
+    const { status } = await subscribe(deps, { email: 'a@example.com', list: 'vip' });
+    expect(status).toBe(400);
+    expect(kv.puts).toBe(0);
   });
 
   it('answers ok for a duplicate and keeps the first time', async () => {

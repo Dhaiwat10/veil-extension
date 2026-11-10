@@ -181,6 +181,7 @@
 
   /* Notify ------------------------------------------------------------------- */
   .notify { display: grid; justify-items: center; }
+  .lede { margin: -16px 0 24px; color: var(--text-2); font-size: 15px; text-align: center; }
   .form { display: flex; gap: 8px; width: min(440px, 100%); }
   .form input[type="email"] {
     flex: 1; min-width: 0; height: 44px; padding: 0 14px;
@@ -279,9 +280,21 @@
     </ol>
   </section>
 
+  <section class="wrap block notify" id="unlimited" aria-labelledby="unlimited-h">
+    <h2 id="unlimited-h">No daily limit</h2>
+    <p class="lede">Veil Unlimited is coming soon.</p>
+    <form class="form" id="unlimited-form" data-list="unlimited" action="/v1/subscribe" method="post" novalidate>
+      <label class="hp" aria-hidden="true">Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+      <input type="email" name="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="you@example.com" aria-label="Email address">
+      <button class="btn" type="submit">Notify me</button>
+    </form>
+    <p class="thanks" id="unlimited-done" hidden>You're on the list.</p>
+    <p class="status" id="unlimited-status" role="status" aria-live="polite"></p>
+  </section>
+
   <section class="wrap block notify if-zip" id="notify" aria-labelledby="notify-h">
     <h2 id="notify-h">Get notified when it's on the Chrome Web Store</h2>
-    <form class="form" id="notify-form" action="/v1/subscribe" method="post" novalidate>
+    <form class="form" id="notify-form" data-list="store" action="/v1/subscribe" method="post" novalidate>
       <label class="hp" aria-hidden="true">Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
       <input type="email" name="email" required maxlength="254" autocomplete="email" inputmode="email" placeholder="you@example.com" aria-label="Email address">
       <button class="btn" type="submit">Notify me</button>

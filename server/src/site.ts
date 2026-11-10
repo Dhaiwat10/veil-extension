@@ -2,7 +2,8 @@
 // the three routes the Worker answers for it:
 //   GET /               site/index.html with the runtime config (STORE_URL, CONTACT_EMAIL) filled in
 //   GET /download       redirect to the current versioned zip, /veil-<manifest version>.zip
-//   POST /v1/subscribe  { email } → "tell me when it's on the Chrome Web Store" list in KV
+//   POST /v1/subscribe  { email, list? } → signup lists in KV: "store" (tell me when it's on the
+//                       Chrome Web Store, the default) or "unlimited" (tell me when the paid plan exists)
 //
 // Privacy: emails are never logged. The KV key is the lowercased address; the value is { at }.
 
@@ -125,7 +126,10 @@ export async function subscribe(
     return reply({ error: 'bad_request', detail: 'body must be JSON' }, 400);
   }
   if (!body || typeof body !== 'object') return reply({ error: 'bad_request', detail: 'body must be an object' }, 400);
-  const { email: rawEmail, website } = body as { email?: unknown; website?: unknown };
+  const { email: rawEmail, website, list: rawList } = body as { email?: unknown; website?: unknown; list?: unknown };
+  const list = rawList === undefined ? 'store' : rawList;
+  if (list !== 'store' && list !== 'unlimited') return reply({ error: 'bad_request', detail: 'unknown list' }, 400);
+  entry.list = list;
 
   // Honeypot: a field people never see. Bots that fill it get the same answer and nothing is stored.
   if (typeof website === 'string' && website.trim() !== '') {
@@ -136,11 +140,23 @@ export async function subscribe(
   const email = normaliseEmail(rawEmail);
   if (!email) return reply({ error: 'bad_request', detail: 'invalid email' }, 400);
 
-  // Duplicates answer the same, and keep their original time.
-  if ((await deps.signups.get(email)) !== null) {
-    entry.duplicate = true;
+  // Duplicates answer the same and keep their original time; joining another list adds it.
+  const existing = await deps.signups.get(email);
+  if (existing !== null) {
+    let record: { at?: string; lists?: string[] } = {};
+    try {
+      record = JSON.parse(existing) as typeof record;
+    } catch {
+      record = {};
+    }
+    const lists = record.lists ?? ['store']; // records from before lists existed were store signups
+    if (lists.includes(list)) {
+      entry.duplicate = true;
+      return reply({ ok: true });
+    }
+    await deps.signups.put(email, JSON.stringify({ ...record, lists: [...lists, list] }));
     return reply({ ok: true });
   }
-  await deps.signups.put(email, JSON.stringify({ at: new Date(deps.now).toISOString() }));
+  await deps.signups.put(email, JSON.stringify({ at: new Date(deps.now).toISOString(), lists: [list] }));
   return reply({ ok: true });
 }

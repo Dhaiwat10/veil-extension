@@ -39,52 +39,54 @@
       });
     }
 
-    // Notify me: idle → sending → done | error.
-    const form = document.getElementById('notify-form');
-    const done = document.getElementById('notify-done');
-    const status = document.getElementById('notify-status');
-    const button = form.querySelector('button');
-    const setStatus = (text, kind = '') => {
-      status.textContent = text;
-      status.dataset.kind = kind;
-    };
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const email = form.email.value.trim();
-      if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        setStatus("That doesn't look like an email address.", 'error');
-        form.email.focus();
-        return;
-      }
-      button.disabled = true;
-      button.textContent = 'Sending';
-      setStatus('');
-      try {
-        const res = await fetch('/v1/subscribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, website: form.website.value }),
-        });
-        if (res.ok) {
-          form.hidden = true;
-          done.hidden = false;
+    // Signup forms (notify on store launch, Veil Unlimited): idle → sending → done | error.
+    for (const form of document.querySelectorAll('form[data-list]')) {
+      const base = form.id.replace(/-form$/, '');
+      const done = document.getElementById(`${base}-done`);
+      const status = document.getElementById(`${base}-status`);
+      const button = form.querySelector('button');
+      const setStatus = (text, kind = '') => {
+        status.textContent = text;
+        status.dataset.kind = kind;
+      };
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = form.email.value.trim();
+        if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          setStatus("That doesn't look like an email address.", 'error');
+          form.email.focus();
           return;
         }
-        setStatus(
-          res.status === 400
-            ? "That doesn't look like an email address."
-            : res.status === 429
-              ? 'Too many tries. Wait a moment and try again.'
-              : res.status === 503
-                ? "Signups aren't open right now. Try again later."
-                : "Couldn't sign you up. Try again in a moment.",
-          'error',
-        );
-      } catch {
-        setStatus("Couldn't reach the server. Check your connection and try again.", 'error');
-      }
-      button.disabled = false;
-      button.textContent = 'Notify me';
-    });
+        button.disabled = true;
+        button.textContent = 'Sending';
+        setStatus('');
+        try {
+          const res = await fetch('/v1/subscribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, website: form.website.value, list: form.dataset.list }),
+          });
+          if (res.ok) {
+            form.hidden = true;
+            done.hidden = false;
+            return;
+          }
+          setStatus(
+            res.status === 400
+              ? "That doesn't look like an email address."
+              : res.status === 429
+                ? 'Too many tries. Wait a moment and try again.'
+                : res.status === 503
+                  ? "Signups aren't open right now. Try again later."
+                  : "Couldn't sign you up. Try again in a moment.",
+            'error',
+          );
+        } catch {
+          setStatus("Couldn't reach the server. Check your connection and try again.", 'error');
+        }
+        button.disabled = false;
+        button.textContent = 'Notify me';
+      });
+    }
   });
 })();

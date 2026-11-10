@@ -15,15 +15,17 @@ assets = { directory = "./site", binding = "ASSETS", run_worker_first = ["/"] }
 # Limits and prices. Change here (or in the dashboard) without touching code.
 [vars]
 # Per install per UTC day, in Jev input tokens. ~1,100 tokens per text post with one topic,
-# so this is about 1,000 text posts (fewer when posts carry images or several topics).
-INSTALL_DAILY_TOKENS = "1100000"
+# so this is about 3,000 text posts (fewer when posts carry images or several topics). Raised 3x for launch week.
+INSTALL_DAILY_TOKENS = "3300000"
 # Total Jev spend across all installs per UTC day, in USD. Over it the server answers 503 busy.
-GLOBAL_DAILY_USD = "50"
+GLOBAL_DAILY_USD = "100"
+# All-time Jev spend across all installs, in USD. Over it the server answers 503 busy until raised. 0 = no all-time cap.
+TOTAL_USD_CAP = "200"
 # Jev price per million input tokens, in USD.
 PRICE_PER_MTOK = "0.042"
 MAX_TOPICS = "6"
 # TODO: the real landing page / checkout. Returned with daily_limit so it can change without a store review.
-UPGRADE_URL = "https://nospoilersahead.com"
+UPGRADE_URL = "https://veil.dhaiwat.com/#unlimited"
 # Contact address shown on the privacy policy (GET /privacy) and goodbye (GET /goodbye) pages. Required by the Chrome Web Store.
 CONTACT_EMAIL = "dhaiwatpandya@gmail.com"
 # Chrome Web Store listing URL. Empty: the landing page offers the zip download and install steps.

@@ -3,7 +3,7 @@
 //   NSA_SERVER_URL   our classification server (default: the live server, https://veil.dhaiwat.com;
 //                    use http://localhost:8787 for `wrangler dev`);
 //                    its origin is added to dist/manifest.json host_permissions
-//   NSA_UPGRADE_URL  the "Get the full version" page (default https://nospoilersahead.com, TODO)
+//   NSA_UPGRADE_URL  the "Get the full version" page (default https://veil.dhaiwat.com/#unlimited)
 
 import * as esbuild from 'esbuild';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -27,7 +27,7 @@ function urlFromEnv(name, fallback) {
 }
 
 const serverUrl = urlFromEnv('NSA_SERVER_URL', 'https://veil.dhaiwat.com');
-const upgradeUrl = urlFromEnv('NSA_UPGRADE_URL', 'https://nospoilersahead.com');
+const upgradeUrl = urlFromEnv('NSA_UPGRADE_URL', 'https://veil.dhaiwat.com/#unlimited');
 const serverPermission = `${new URL(serverUrl).origin}/*`;
 
 /** Static files copied verbatim: [source, destination inside dist]. */

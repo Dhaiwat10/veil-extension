@@ -21,6 +21,8 @@ export interface Config {
   jevEndpoint: string;
   installDailyTokens: number;
   globalDailyUsd: number;
+  /** All-time Jev spend ceiling in USD across every install. 0 = no all-time ceiling. */
+  totalUsdCap: number;
   pricePerMTok: number;
   maxTopics: number;
   upgradeUrl: string;
@@ -32,7 +34,8 @@ export interface Config {
 
 export interface Deps {
   config: Config;
-  counters: { install(id: string): Counter; global(): Counter };
+  /** `total` is an all-time counter (never resets); absent means no all-time ceiling is enforced. */
+  counters: { install(id: string): Counter; global(): Counter; total?(): Counter };
   /** Static site files (the ASSETS binding); serves GET /. */
   assets?: AssetFetcher;
   /** The notification list (the SIGNUPS KV binding). Absent: POST /v1/subscribe answers 503. */
@@ -61,6 +64,7 @@ export interface Env {
   JEV_ENDPOINT?: string;
   INSTALL_DAILY_TOKENS?: string;
   GLOBAL_DAILY_USD?: string;
+  TOTAL_USD_CAP?: string;
   PRICE_PER_MTOK?: string;
   MAX_TOPICS?: string;
   UPGRADE_URL?: string;
@@ -74,6 +78,7 @@ export function configFromEnv(env: Env): Config {
     jevEndpoint: env.JEV_ENDPOINT?.trim() || JEV_ENDPOINT,
     installDailyTokens: num(env.INSTALL_DAILY_TOKENS, 1_100_000),
     globalDailyUsd: num(env.GLOBAL_DAILY_USD, 50),
+    totalUsdCap: num(env.TOTAL_USD_CAP, 0),
     pricePerMTok: num(env.PRICE_PER_MTOK, 0.042),
     maxTopics: Math.max(1, Math.floor(num(env.MAX_TOPICS, 6))),
     upgradeUrl: env.UPGRADE_URL?.trim() ?? '',
@@ -137,22 +142,36 @@ function tokensUsed(res: JevResponse, topics: number, images: number): number {
 /** How long one isolate trusts its last read of the global counter. Overshoot is bounded by a few seconds of traffic. */
 export const GLOBAL_CACHE_MS = 10_000;
 
-const globalCache = { day: '', tokens: 0, readAt: -Infinity };
+/** The all-time counter reuses the daily counter with a fixed "day" that never changes. */
+export const ALL_TIME = 'all-time';
+
+const globalCache = { day: '', tokens: 0, total: 0, readAt: -Infinity };
 
 /** Test hook: forget the cached global read. */
 export function resetGlobalCache(): void {
   globalCache.day = '';
   globalCache.tokens = 0;
+  globalCache.total = 0;
   globalCache.readAt = -Infinity;
 }
 
-async function globalSpendUsd(counter: Counter, day: string, now: number, config: Config): Promise<number> {
+/** Today's and all-time spend in USD, from a per-isolate cache refreshed every GLOBAL_CACHE_MS. */
+async function globalSpendUsd(
+  counter: Counter,
+  totalCounter: Counter | undefined,
+  day: string,
+  now: number,
+  config: Config,
+): Promise<{ today: number; total: number }> {
   if (globalCache.day !== day || now - globalCache.readAt >= GLOBAL_CACHE_MS) {
-    globalCache.tokens = await counter.used(day);
+    const [today, total] = await Promise.all([counter.used(day), totalCounter ? totalCounter.used(ALL_TIME) : Promise.resolve(0)]);
+    globalCache.tokens = today;
+    globalCache.total = total;
     globalCache.day = day;
     globalCache.readAt = now;
   }
-  return (globalCache.tokens * config.pricePerMTok) / 1_000_000;
+  const usd = (t: number) => (t * config.pricePerMTok) / 1_000_000;
+  return { today: usd(globalCache.tokens), total: usd(globalCache.total) };
 }
 
 // ---------------------------------------------------------------------------
@@ -255,7 +274,8 @@ async function classify(request: Request, deps: Deps, entry: LogEntry): Promise<
   // cache (see globalSpendUsd), so every request doesn't queue behind one shared counter.
   const install = counters.install(req.install);
   const globalCounter = counters.global();
-  const [used, spent] = await Promise.all([install.used(day), globalSpendUsd(globalCounter, day, now, config)]);
+  const totalCounter = config.totalUsdCap > 0 ? counters.total?.() : undefined;
+  const [used, spent] = await Promise.all([install.used(day), globalSpendUsd(globalCounter, totalCounter, day, now, config)]);
   const quota = (u: number): Quota => ({ used: u, limit: config.installDailyTokens, resetAt });
   if (used >= config.installDailyTokens) {
     entry.limit = 'install';
@@ -263,8 +283,12 @@ async function classify(request: Request, deps: Deps, entry: LogEntry): Promise<
     if (config.upgradeUrl) body.upgradeUrl = config.upgradeUrl;
     return json(request, body, 429);
   }
-  if (spent >= config.globalDailyUsd) {
+  if (spent.today >= config.globalDailyUsd) {
     entry.limit = 'global';
+    return json(request, { error: 'busy' }, 503);
+  }
+  if (totalCounter && spent.total >= config.totalUsdCap) {
+    entry.limit = 'total';
     return json(request, { error: 'busy' }, 503);
   }
   if (!config.apiKey) {
@@ -298,10 +322,15 @@ async function classify(request: Request, deps: Deps, entry: LogEntry): Promise<
   const tokens = tokensUsed(outcome.response, presets.length, outcome.askedImages ? images.length : 0);
   entry.tokens = tokens;
   // Counters are updated after the response is sent; the quota returned is computed locally.
-  const writes = Promise.all([install.add(day, tokens), globalCounter.add(day, tokens)]).catch(() => undefined);
+  const writes = Promise.all([
+    install.add(day, tokens),
+    globalCounter.add(day, tokens),
+    totalCounter ? totalCounter.add(ALL_TIME, tokens) : Promise.resolve(0),
+  ]).catch(() => undefined);
   if (deps.waitUntil) deps.waitUntil(writes);
   else await writes;
   globalCache.tokens += tokens;
+  globalCache.total += tokens;
 
   const scores = Object.fromEntries(presets.map((p, i) => [p.id, scoreList[i]!]));
   return json(request, { scores, quota: quota(used + tokens), images: outcome.askedImages });

@@ -70,7 +70,7 @@ npm run build        # bundles into dist/
 | build variable    | default                       | does |
 | ----------------- | ----------------------------- | ---- |
 | `NSA_SERVER_URL`  | the live server (`https://veil.dhaiwat.com`) | the classification server; its origin is added to `dist/manifest.json` host permissions |
-| `NSA_UPGRADE_URL` | `https://nospoilersahead.com` | the popup's "Get the full version" page. **TODO:** placeholder until the landing page / checkout exists; the server's `UPGRADE_URL` overrides it at runtime |
+| `NSA_UPGRADE_URL` | `https://veil.dhaiwat.com/#unlimited` | the popup's "Get the full version" page; the server's `UPGRADE_URL` overrides it at runtime |
 
 ```sh
 NSA_SERVER_URL=https://veil.dhaiwat.com npm run build

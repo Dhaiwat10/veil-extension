@@ -40,6 +40,7 @@ function stubJev(opts: { noul?: number; tokens?: number | null; status?: (call: 
 function setup(overrides: Partial<Config> = {}, extra: Partial<Deps> = {}) {
   const installs = new Map<string, MemoryCounter>();
   const global = new MemoryCounter();
+  const total = new MemoryCounter();
   const logs: LogEntry[] = [];
   let now = NOON;
   const deps: Deps = {
@@ -48,6 +49,7 @@ function setup(overrides: Partial<Config> = {}, extra: Partial<Deps> = {}) {
       jevEndpoint: ENDPOINT,
       installDailyTokens: 10_000,
       globalDailyUsd: 50,
+      totalUsdCap: 0,
       pricePerMTok: 0.042,
       maxTopics: 6,
       upgradeUrl: 'https://example.test/upgrade',
@@ -61,6 +63,7 @@ function setup(overrides: Partial<Config> = {}, extra: Partial<Deps> = {}) {
         return installs.get(id)!;
       },
       global: () => global,
+      total: () => total,
     },
     now: () => now,
     log: (e) => logs.push(e),
@@ -70,6 +73,7 @@ function setup(overrides: Partial<Config> = {}, extra: Partial<Deps> = {}) {
     deps,
     logs,
     global,
+    total,
     install: () => deps.counters.install(INSTALL),
     setNow: (t: number) => (now = t),
   };
@@ -281,6 +285,26 @@ describe('global spend ceiling', () => {
     await send(deps, body());
     await send(deps, body({ install: '6f1c2a1e-1111-4222-8333-000000000001' }));
     expect(await global.used(utcDay(NOON))).toBe(1400);
+  });
+
+  it('answers 503 busy once all-time spend reaches TOTAL_USD_CAP, across days', async () => {
+    const calls = stubJev({ tokens: 1000 });
+    // $0.042 per 1M tokens: 1000 tokens cost $0.000042. Daily ceiling high, all-time cap at one request's worth.
+    const { deps, setNow, total } = setup({ totalUsdCap: 0.00004, globalDailyUsd: 50, installDailyTokens: 1e9 });
+    expect((await send(deps, body())).status).toBe(200);
+    expect(await total.used('all-time')).toBe(1000);
+    setNow(NOON + 24 * 3600 * 1000 + 11_000); // next day, past the cache window: the all-time total does not reset
+    const busy = await send(deps, body({ install: '6f1c2a1e-1111-4222-8333-000000000001' }));
+    expect(busy.status).toBe(503);
+    expect(busy.json).toEqual({ error: 'busy' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('ignores the all-time counter when TOTAL_USD_CAP is 0', async () => {
+    stubJev({ tokens: 1000 });
+    const { deps, total } = setup({ totalUsdCap: 0 });
+    expect((await send(deps, body())).status).toBe(200);
+    expect(await total.used('all-time')).toBe(0);
   });
 
   it('reads the shared global counter at most once per cache window, not on every request', async () => {
