@@ -10,11 +10,11 @@ import { buildRequest, parseResponses } from '../../src/classifier';
 import { JevError, JEV_ENDPOINT, callJevWithRetry } from '../../src/jev';
 import { presetForLabel } from '../../src/presets';
 import type { ClassifierInput, JevImageAsset, JevRequest, JevResponse, Preset, Quota, ServerClassifyResponse, ServerError } from '../../src/types';
-import { nextUtcMidnight, utcDay, type Counter, type InstallCounter } from './counter';
+import { nextUtcMidnight, utcDay, type Counter, type FirstSeen, type InstallCounter } from './counter';
 import { goodbyeHtml } from './goodbye';
 import { legalHtmlResponse } from './legal';
 import { refundsHtml, termsHtml } from './terms';
-import { isInstallId, type LicenceStore } from './pass';
+import { isInstallId, sha256, type LicenceStore } from './pass';
 import { passEndpoint, ping, release, type PassDeps } from './passRoutes';
 import { privacyHtml } from './privacy';
 import { download, indexPage, subscribe, type AssetFetcher, type SignupStore } from './site';
@@ -34,6 +34,10 @@ export interface Config {
   contactEmail: string;
   /** Chrome Web Store listing. Empty: the landing page offers the zip download instead. */
   storeUrl: string;
+  /** New installs per IP per UTC day that get the full free allowance on their first day. 0 = no limit. */
+  newInstallsPerIp: number;
+  /** Share of the free allowance for an install's first day once its IP is past that. */
+  newInstallFraction: number;
   /** GTA 6 Pass. An empty product id turns the pass endpoints off. */
   pass: { productId: string; days: number; maxDevices: number; maxRemovals: number; dailyTokens: number; verifyUrl?: string };
 }
@@ -41,7 +45,13 @@ export interface Config {
 export interface Deps {
   config: Config;
   /** `total` is an all-time counter (never resets); absent means no all-time ceiling is enforced. */
-  counters: { install(id: string): InstallCounter; global(): Counter; total?(): Counter };
+  counters: {
+    install(id: string): InstallCounter;
+    global(): Counter;
+    total?(): Counter;
+    /** New installs seen per IP per day, by a hash of the IP. Absent: no per-IP limit. */
+    newInstalls?(ipHash: string): Counter;
+  };
   /** GTA 6 Pass licences by sha256(key). Absent: the pass endpoints answer 503. */
   licences?: (hash: string) => LicenceStore;
   /** For calls to Gumroad; the global fetch when absent. */
@@ -80,6 +90,8 @@ export interface Env {
   UPGRADE_URL?: string;
   CONTACT_EMAIL?: string;
   STORE_URL?: string;
+  NEW_INSTALLS_PER_IP?: string;
+  NEW_INSTALL_FRACTION?: string;
   GUMROAD_PRODUCT_ID?: string;
   PASS_DAYS?: string;
   PASS_MAX_DEVICES?: string;
@@ -101,6 +113,8 @@ export function configFromEnv(env: Env): Config {
     upgradeUrl: env.UPGRADE_URL?.trim() ?? '',
     contactEmail: env.CONTACT_EMAIL?.trim() ?? '',
     storeUrl: env.STORE_URL?.trim() ?? '',
+    newInstallsPerIp: Math.floor(num(env.NEW_INSTALLS_PER_IP, 10)),
+    newInstallFraction: Math.min(1, num(env.NEW_INSTALL_FRACTION, 0.1)),
     pass: {
       productId: env.GUMROAD_PRODUCT_ID?.trim() ?? '',
       days: num(env.PASS_DAYS, 14),
@@ -292,6 +306,25 @@ async function route(request: Request, deps: Deps, entry: LogEntry): Promise<Res
   return classify(request, deps, entry);
 }
 
+/**
+ * First request from an install: counts it against its IP's new installs for today. Installs with
+ * usage or a pass from before this existed are registered as known, without counting.
+ */
+async function registerInstall(request: Request, deps: Deps, install: InstallCounter, known: boolean, day: string, entry: LogEntry): Promise<FirstSeen> {
+  const ip = request.headers.get('CF-Connecting-IP');
+  const limit = deps.config.newInstallsPerIp;
+  let reduced = false;
+  if (!known && ip && limit > 0 && deps.counters.newInstalls) {
+    try {
+      const seen = await deps.counters.newInstalls(await sha256(`ip:${ip}`)).add(day, 1);
+      reduced = seen > limit;
+    } catch {
+      entry.newInstalls = 'error'; // never block on this
+    }
+  }
+  return install.register({ day: known ? 'before' : day, reduced });
+}
+
 function passDepsFor(deps: Deps): PassDeps | null {
   if (!deps.licences || !deps.config.pass.productId) return null;
   const wait = deps.waitUntil;
@@ -348,11 +381,17 @@ async function classify(request: Request, deps: Deps, entry: LogEntry): Promise<
   const install = counters.install(req.install);
   const globalCounter = counters.global();
   const totalCounter = config.totalUsdCap > 0 ? counters.total?.() : undefined;
-  const [{ used, pass }, spent] = await Promise.all([install.status(day), globalSpendUsd(globalCounter, totalCounter, day, now, config)]);
+  const [status, spent] = await Promise.all([install.status(day), globalSpendUsd(globalCounter, totalCounter, day, now, config)]);
+  const { used, pass } = status;
+  const first = status.first ?? (await registerInstall(request, deps, install, status.known, day, entry));
   // A GTA 6 Pass swaps the free allowance for a much larger fair-use one and skips the free spend
   // ceilings, which exist to bound what free users cost.
   const paid = pass && pass.expiresAt > now ? { expiresAt: pass.expiresAt } : null;
-  const limit = paid ? config.pass.dailyTokens : config.installDailyTokens;
+  // Reinstalling creates a new install id, so an IP past its new-install quota gets only a taste
+  // of the free allowance on that install's first day. Installs from earlier days are untouched.
+  const reduced = !paid && first.reduced && first.day === day;
+  if (reduced) entry.reduced = true;
+  const limit = paid ? config.pass.dailyTokens : reduced ? Math.floor(config.installDailyTokens * config.newInstallFraction) : config.installDailyTokens;
   if (paid) entry.paid = true;
   const quota = (u: number): Quota => ({ used: u, limit, resetAt });
   if (used >= limit) {

@@ -14,11 +14,28 @@ export interface Counter {
   add(day: string, tokens: number): Promise<number>;
 }
 
-/** A per-install counter, which also holds the install's link to a GTA 6 Pass. */
+/** When the server first saw an install, and whether it arrived past its IP's new-install quota. */
+export interface FirstSeen {
+  day: string;
+  reduced: boolean;
+}
+
+export interface InstallStatus {
+  used: number;
+  pass: PassLink | null;
+  /** Null until the install is registered (src/handler.ts, on its first classify). */
+  first: FirstSeen | null;
+  /** The install has usage or a pass from before first-seen tracking existed. */
+  known: boolean;
+}
+
+/** A per-install counter, which also holds the install's link to a GTA 6 Pass and when it was first seen. */
 export interface InstallCounter extends Counter {
-  /** Today's usage and the pass link in one read. */
-  status(day: string): Promise<{ used: number; pass: PassLink | null }>;
+  /** Today's usage, the pass link and first-seen in one read. */
+  status(day: string): Promise<InstallStatus>;
   setPass(link: PassLink | null): Promise<void>;
+  /** Records first-seen once; later calls return what was stored. */
+  register(first: FirstSeen): Promise<FirstSeen>;
 }
 
 export function usedOn(state: DayCount | undefined, day: string): number {
@@ -44,8 +61,13 @@ export function nextUtcMidnight(now: number): number {
 export class MemoryCounter implements InstallCounter {
   private state: DayCount | undefined;
   pass: PassLink | null = null;
-  async status(day: string) {
-    return { used: usedOn(this.state, day), pass: this.pass };
+  first: FirstSeen | null = null;
+  async status(day: string): Promise<InstallStatus> {
+    return { used: usedOn(this.state, day), pass: this.pass, first: this.first, known: !!this.state || !!this.pass };
+  }
+  async register(first: FirstSeen) {
+    this.first ??= first;
+    return this.first;
   }
   async setPass(link: PassLink | null) {
     this.pass = link;

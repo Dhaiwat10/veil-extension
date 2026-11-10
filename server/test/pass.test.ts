@@ -233,8 +233,13 @@ describe('devices', () => {
 
   it('removing other devices is limited to 3 a week; removing yourself never is', async () => {
     const { deps, setNow } = setup();
-    const devices = async () => (await activate(deps, D)).json.devices as Array<{ id: string }>;
-    await Promise.all([A, B, C].map((id) => activate(deps, id)));
+    const devices = async () => {
+      const r = await activate(deps, D);
+      if (!r.json.devices) throw new Error(`expected devices_full, got ${r.status} ${JSON.stringify(r.json)}`);
+      return r.json.devices as Array<{ id: string }>;
+    };
+    // In order, so the oldest device (removed first below) is the one re-added next.
+    for (const id of [A, B, C]) expect((await activate(deps, id)).status).toBe(200);
     for (const replacement of [A, B, C]) {
       const list = await devices();
       expect((await call(deps, '/v1/pass/remove', { install: D, key: KEY, device: list[0]!.id })).status).toBe(200);

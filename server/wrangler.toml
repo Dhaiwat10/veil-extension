@@ -19,6 +19,11 @@ assets = { directory = "./site", binding = "ASSETS", run_worker_first = ["/"] }
 INSTALL_DAILY_TOKENS = "3300000"
 # Total Jev spend across all installs per UTC day, in USD. Over it the server answers 503 busy.
 GLOBAL_DAILY_USD = "100"
+# Reinstalling gets a new install id. Per IP per UTC day, the first NEW_INSTALLS_PER_IP new installs
+# get the full free allowance on their first day; later ones get NEW_INSTALL_FRACTION of it that day
+# (full from the next day). Installs from earlier days are never affected. 0 turns it off.
+NEW_INSTALLS_PER_IP = "10"
+NEW_INSTALL_FRACTION = "0.1"
 # All-time Jev spend across all installs, in USD. Over it the server answers 503 busy until raised. 0 = no all-time cap.
 TOTAL_USD_CAP = "200"
 # Jev price per million input tokens, in USD.

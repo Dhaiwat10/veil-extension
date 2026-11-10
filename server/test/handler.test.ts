@@ -55,6 +55,8 @@ function setup(overrides: Partial<Config> = {}, extra: Partial<Deps> = {}) {
       upgradeUrl: 'https://example.test/upgrade',
       contactEmail: 'privacy@example.test',
       storeUrl: '',
+      newInstallsPerIp: 0,
+      newInstallFraction: 0.1,
       pass: { productId: '', days: 14, maxDevices: 3, maxRemovals: 3, dailyTokens: 100_000 },
       ...overrides,
     },
@@ -517,5 +519,71 @@ describe('GET /goodbye', () => {
     expect(html).toContain('Veil was removed.');
     expect(html).toContain('mailto:privacy@example.test');
     expect(html).toContain('Send feedback');
+  });
+});
+
+describe('new installs per IP', () => {
+  const id = (n: number) => `6f1c2a1e-1111-4222-8333-${String(n).padStart(12, '0')}`;
+  const from = (ip: string) => ({ 'CF-Connecting-IP': ip });
+
+  function withIpLimit(limit = 3) {
+    const perIp = new Map<string, MemoryCounter>();
+    const ctx = setup({ newInstallsPerIp: limit, newInstallFraction: 0.1, installDailyTokens: 10_000 });
+    ctx.deps.counters.newInstalls = (hash) => {
+      if (!perIp.has(hash)) perIp.set(hash, new MemoryCounter());
+      return perIp.get(hash)!;
+    };
+    return { ...ctx, perIp };
+  }
+
+  it('the first N new installs on an IP get the full allowance; later ones a tenth, on their first day only', async () => {
+    stubJev({ tokens: 100 });
+    const { deps, setNow, perIp } = withIpLimit(3);
+    for (let n = 1; n <= 3; n++) {
+      const { json } = await send(deps, body({ install: id(n) }), from('198.51.100.1'));
+      expect(json.quota.limit, `install ${n}`).toBe(10_000);
+    }
+    const fourth = await send(deps, body({ install: id(4) }), from('198.51.100.1'));
+    expect(fourth.json.quota.limit).toBe(1_000);
+    // Coming back the same day keeps the reduced allowance; another IP doesn't reset it.
+    expect((await send(deps, body({ install: id(4) }), from('203.0.113.50'))).json.quota.limit).toBe(1_000);
+    // A different IP has its own quota.
+    expect((await send(deps, body({ install: id(5) }), from('203.0.113.50'))).json.quota.limit).toBe(10_000);
+    // Next day: the reduced install gets the full allowance.
+    setNow(NOON + 24 * 3_600_000);
+    expect((await send(deps, body({ install: id(4) }), from('198.51.100.1'))).json.quota.limit).toBe(10_000);
+    // IPs are stored only as hashes.
+    expect([...perIp.keys()].every((k) => /^[0-9a-f]{64}$/.test(k))).toBe(true);
+  });
+
+  it('a reduced install hits the limit at a tenth of the allowance', async () => {
+    stubJev({ tokens: 1000 });
+    const { deps } = withIpLimit(1);
+    await send(deps, body({ install: id(1) }), from('198.51.100.2'));
+    await send(deps, body({ install: id(2) }), from('198.51.100.2'));
+    const again = await send(deps, body({ install: id(2) }), from('198.51.100.2'));
+    expect(again.status).toBe(429);
+    expect(again.json.error).toBe('daily_limit');
+  });
+
+  it('installs from before this existed (with usage) are never counted or reduced', async () => {
+    stubJev({ tokens: 100 });
+    const { deps, perIp } = withIpLimit(1);
+    const old = deps.counters.install(id(9));
+    await old.add('2026-11-19', 500); // used Veil yesterday, before first-seen tracking
+    await send(deps, body({ install: id(1) }), from('198.51.100.3'));
+    const { json } = await send(deps, body({ install: id(9) }), from('198.51.100.3'));
+    expect(json.quota.limit).toBe(10_000);
+    expect(await [...perIp.values()][0]!.used('2026-11-20')).toBe(1);
+  });
+
+  it('no IP header, no limit configured, or a failing counter: never reduced', async () => {
+    stubJev({ tokens: 100 });
+    const { deps } = withIpLimit(1);
+    for (const n of [1, 2, 3]) expect((await send(deps, body({ install: id(n) }))).json.quota.limit).toBe(10_000);
+    deps.counters.newInstalls = () => ({ used: async () => 0, add: async () => Promise.reject(new Error('down')) });
+    expect((await send(deps, body({ install: id(7) }), from('198.51.100.4'))).json.quota.limit).toBe(10_000);
+    const off = setup({ newInstallsPerIp: 0, installDailyTokens: 10_000 });
+    for (const n of [1, 2]) expect((await send(off.deps, body({ install: id(n) }), from('198.51.100.5'))).json.quota.limit).toBe(10_000);
   });
 });

@@ -39,7 +39,8 @@ export function privacyHtml(contact: string): string {
   <li><strong>Post content, images and muted topics:</strong> not stored. They are held only in memory for the time it takes to classify a post, then discarded. They are never written to logs.</li>
   <li><strong>Usage counter:</strong> for each install ID, the number of classification units used today, so the free daily limit can be applied. It is overwritten each day.</li>
   <li><strong>Operational logs:</strong> for each request, the response status, how long it took, how many topics and images it contained, and how many units it used. These logs contain no post content, topics, images, install IDs or IP addresses, and Cloudflare keeps them for a few days.</li>
-  <li><strong>IP addresses:</strong> used by Cloudflare's rate limiter to prevent abuse, and not stored by us.</li>
+  <li><strong>IP addresses:</strong> used by Cloudflare's rate limiter to prevent abuse. To stop the free limit being reset by reinstalling, we also keep a one-way hash of the IP address with the number of new installs seen from it that day. The IP address itself is never stored.</li>
+  <li><strong>First seen:</strong> for each install ID, the day it was first seen, so a new install's first-day allowance can be applied.</li>
 </ul>
 
 <h2>The GTA 6 Pass</h2>

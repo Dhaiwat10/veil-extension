@@ -23,7 +23,12 @@ export default {
     const limiter = env.IP_LIMITER;
     return handle(request, {
       config: configFromEnv(env),
-      counters: { install: (id) => counter(`install:${id}`), global: () => counter('global'), total: () => counter('total') },
+      counters: {
+        install: (id) => counter(`install:${id}`),
+        global: () => counter('global'),
+        total: () => counter('total'),
+        newInstalls: (ipHash) => counter(`newinstalls:${ipHash}`),
+      },
       licences: (hash) => env.LICENCES.get(env.LICENCES.idFromName(`licence:${hash}`)),
       ...(env.ASSETS ? { assets: env.ASSETS } : {}),
       ...(env.SIGNUPS ? { signups: env.SIGNUPS } : {}),

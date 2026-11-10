@@ -11,11 +11,12 @@
 // never interleaved with another request to the same instance.
 
 import { DurableObject } from 'cloudflare:workers';
-import { bump, usedOn, type DayCount, type InstallCounter } from './counter';
+import { bump, usedOn, type DayCount, type FirstSeen, type InstallCounter, type InstallStatus } from './counter';
 import { addDevice, removeDevice, withFacts, type LicenceRecord, type LicenceStore, type PassLink } from './pass';
 
 const KEY = 'count';
 const PASS = 'pass';
+const FIRST = 'first';
 
 export class DailyCounter extends DurableObject implements InstallCounter {
   async used(day: string): Promise<number> {
@@ -28,9 +29,18 @@ export class DailyCounter extends DurableObject implements InstallCounter {
     return next.used;
   }
 
-  async status(day: string): Promise<{ used: number; pass: PassLink | null }> {
-    const got = await this.ctx.storage.get<DayCount | PassLink>([KEY, PASS]);
-    return { used: usedOn(got.get(KEY) as DayCount | undefined, day), pass: (got.get(PASS) as PassLink | undefined) ?? null };
+  async status(day: string): Promise<InstallStatus> {
+    const got = await this.ctx.storage.get<DayCount | PassLink | FirstSeen>([KEY, PASS, FIRST]);
+    const count = got.get(KEY) as DayCount | undefined;
+    const pass = (got.get(PASS) as PassLink | undefined) ?? null;
+    return { used: usedOn(count, day), pass, first: (got.get(FIRST) as FirstSeen | undefined) ?? null, known: !!count || !!pass };
+  }
+
+  async register(first: FirstSeen): Promise<FirstSeen> {
+    const current = await this.ctx.storage.get<FirstSeen>(FIRST);
+    if (current) return current;
+    await this.ctx.storage.put(FIRST, first);
+    return first;
   }
 
   async setPass(link: PassLink | null): Promise<void> {
