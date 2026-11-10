@@ -94,6 +94,9 @@ export function privacyHtml(contact: string): string {
 </ul>
 <p>We do not sell, rent or share your data with anyone else, and we do not use it for advertising, profiling, credit decisions or any purpose other than blurring posts.</p>
 
+<h2>The website</h2>
+<p>The Veil website (<code>veil.dhaiwat.com</code>) loads nothing from third parties and sets no cookies. If you join the list to hear when Veil is on the Chrome Web Store, your email address is stored, with the time you signed up, only to tell you that. It is never shared, sold or used for anything else, and it is deleted on request: write to the contact address below. Like every request to our server, signup requests pass through Cloudflare's rate limiter, which uses your IP address and does not store it for us.</p>
+
 <h2>Chrome Web Store Limited Use</h2>
 <p>The use of information received from Chrome APIs and from the pages the extension runs on adheres to the <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Chrome Web Store User Data Policy</a>, including the Limited Use requirements. Data is used only to provide the extension's single purpose, blurring posts about topics you mute, and is not transferred, sold or used for any other purpose.</p>
 
