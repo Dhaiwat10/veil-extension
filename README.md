@@ -51,6 +51,8 @@ It is built to stay out of the way. It never removes, collapses, reorders or res
 - **Sensitivity** maps to the spoiler threshold: Relaxed 0.6, Balanced 0.3 (default), Strict 0.15.
 - **The topic is data.** Questions, criteria and thresholds live in [`src/presets/gta6.ts`](src/presets/gta6.ts).
 - **Mute anything.** The popup's **Muted content** list takes plain text. "AI" or "crypto" hides every post about it; "Dune spoilers", "spoilers for Severance" or "World Cup final spoilers" hides only spoilers (story, deaths, endings, results) and leaves hype, trailers and reviews visible. GTA 6 spoilers is just the default entry, not a special case: every title gets the same spoiler preset, generalised from the original hand-tuned GTA one, which it matches or beats on both GTA eval sets (`npm run eval -- --generic "GTA 6"`). All enabled items are asked about in one Jev request per post. Built by [`src/presets/index.ts`](src/presets/index.ts).
+- **Always revealable.** A post near the screen that's still waiting for its verdict after 10 s (slow network, image posts, a queue after rate limiting) switches to the error look with the eye; the answer still lands when it comes. A watchdog in [`core/content.ts`](src/core/content.ts) also retries failed posts still on screen every 20 s and picks up any post the observers missed.
+- **Pick your sites.** The popup's **Sites** chips switch Veil on or off for X and YouTube separately (`settings.sites`, both on by default). A site that's off is left alone, exactly like the master switch, so nothing there is blurred or sent for classification.
 
 ## Setup
 
@@ -87,6 +89,7 @@ NSA_SERVER_URL=https://veil.dhaiwat.com npm run build
 | `npm run eval -- --server http://localhost:8787` | the same, through the server instead of Jev directly |
 | `npm run eval:topic -- AI` | which of a mixed set of tweets and video titles a muted topic hides |
 | `npm run icons`     | regenerate `icons/*.png` (dependency-free)          |
+| `npm run e2e`       | live-site tests on x.com and youtube.com, see [Live-site tests](#live-site-tests) |
 
 ## Eval
 
@@ -133,9 +136,10 @@ extension worker ──POST /v1/classify──▶ Cloudflare Worker ──▶ Je
 - **Privacy.** Post text, topics and images are never stored or logged. Logs hold status, latency and counts (topics, images, tokens).
 - **Measured** (local `wrangler dev`, real Jev): a text post with one topic is ~980–1,000 input tokens (+~220 per extra topic); a 480×360 YouTube thumbnail adds ~670 (the image question included), a second image ~480. Eval results through the server match the direct path within Jev's run-to-run variance, with identical token counts; the local hop adds ~5–15 ms.
 
-**At the daily limit** (no own key): posts already checked keep their verdicts; new posts stay blurred with their reveal icon; the toolbar shows a dot; the popup shows a card with the reset time, "Get the GTA 6 Pass · $5" and "Turn off"; and the page shows one short note, once per day. Nothing is sent until the reset at 00:00 UTC, or until a pass unlocks it.
+**At the daily limit** (no own key): posts already checked keep their verdicts; new posts stay blurred with their reveal icon; the toolbar shows a dot; the popup shows "Out of free posts for today" with the reset time, what the GTA 6 Pass gives (no daily limit for 14 days, up to 3 browsers, pay once), "Get the GTA 6 Pass" and "Turn off until then"; and the page shows one short note, once per day. Nothing is sent until the reset at 00:00 UTC, or until a pass unlocks it.
 
 **GTA 6 Pass** (`server/src/pass.ts`, `passRoutes.ts`): $5 on Gumroad for 14 days without the free limit, on up to 3 browsers.
+- *Usage in the popup*: the footer and the Free plan panel show the allowance in posts ("180/1,000 posts"), converted from tokens at about 1,100 per text post, so it is an estimate (images cost more). The panel and the limit card list the same three pass benefits; keep them in step with `PASS_DAYS` / `PASS_MAX_DEVICES`.
 - *Buying*: the popup opens the Gumroad product with `?install=<uuid>&device=<label>&wanted=true`. Gumroad's ping (`POST /v1/gumroad/ping`, set in Gumroad → Settings → Advanced) carries those as `url_params`; the server checks the key with Gumroad's license API and links the install. The worker polls `POST /v1/pass/status` every 3 s while the checkout tab is open, so the browser unlocks seconds after paying; clearing the stored limit makes open pages re-check blurred posts.
 - *Other browsers*: "Already have a pass?" takes the key from the receipt (`/v1/pass/activate`). When 3 browsers hold it, the popup lists them to remove one (`/v1/pass/remove` with the key; 3 a week). "Remove this browser", and the uninstall page (`/goodbye?i=<uuid>`), free a slot without limit.
 - *Trust*: pings can be forged, so nothing in one is trusted; every key is checked with Gumroad (cached 6 h, re-checked on `/v1/pass/status` and on refund pings). Refunds, chargebacks and lost disputes revoke a key on every browser. If Gumroad is down, known keys keep working.
@@ -210,6 +214,23 @@ npx wrangler kv key get --binding SIGNUPS --remote "someone@example.com"   # { "
 npx wrangler kv key delete --binding SIGNUPS --remote "someone@example.com" # deletion on request
 ```
 
+## Live-site tests
+
+`e2e/` runs the built extension in a real Chromium (Playwright's Chrome for Testing) against the live x.com and youtube.com, so a change or a site markup change that breaks blurring shows up before it ships.
+
+```sh
+npm run e2e:login    # once: sign in to X in the window that opens, then quit it (Cmd+Q)
+npm run e2e          # builds, then runs every check headless; HEADED=1 to watch
+npm run e2e:report   # the HTML report with screenshots of each step
+```
+
+- **Profile.** `e2e/.profile` (git-ignored) holds the X sign-in. `e2e:login` opens Chromium directly, not under Playwright, because X refuses logins from an automated browser. Both use the real macOS keychain: with Playwright's default mock keychain Chromium can't decrypt the saved cookies and deletes them. Only one browser can have the profile open at a time. A throwaway X account is fine.
+- **Settings** are written into `chrome.storage.local` through the service worker, as the popup does; each test starts from the defaults (GTA 6 spoilers, both sites on).
+- **Checks, per site** ([`e2e/suite.ts`](e2e/suite.ts)): posts get classified and spoilers are blurred; turning the site off clears the page, sends nothing while scrolling, stays off after a reload and comes back on without one; turning the other site off leaves it on; with every check delayed 40 s, every blurred post on screen still gets the eye within about 10 s; Pause clears everything. "Blurred" is read from computed styles, not just our attributes.
+- **Signed out**, the X tests skip with a hint instead of failing. YouTube works signed out (outside the EU; there a consent page needs one `e2e:login`).
+- They use the live server by default and so this install's free allowance (a run classifies well under 100 posts). Build with `NSA_SERVER_URL=http://localhost:8787` and run `server/` locally to keep them off it.
+- Results, screenshots and failure traces go to `e2e/results/` (git-ignored). One retry is allowed; Playwright reports a pass on retry as **flaky**.
+
 ## Testing without the live sites
 
 Two static fixtures reproduce the parts of each site's markup the extension relies on, with a mocked `chrome.runtime` / `chrome.storage` that returns scripted verdicts (including error and media-only cases) after 300–600 ms. They load the built bundles from `dist/`.
@@ -256,6 +277,7 @@ src/
   welcome.ts            first-run page: what to mute (the popup's switch list), then pin and try it
   core/icons.ts         the reveal button's eye icons (content script and welcome page)
 eval/                   labelled tweets and video listings, and the runners
+e2e/                    live-site tests (Playwright): harness, per-site checks, X sign-in helper
 fixtures/               static X timeline, YouTube, popup and welcome pages for visual testing
 server/                 Cloudflare Worker: /v1/classify, limits (Durable Objects), website routes, tests
 server/site/            the website at veil.dhaiwat.com (static files; the zip is built, not committed)

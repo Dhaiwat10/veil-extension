@@ -1,10 +1,10 @@
-// Toolbar popup: master switch, the daily-limit card, the GTA 6 Pass (buy, activate a key, devices),
+// Toolbar popup: master switch, the daily-limit card, the Sites chips, the GTA 6 Pass (buy, activate a key, devices),
 // the muted list (toggle, rename inline, remove, add), today's count, link to settings.
 
 import { SUPPORT_EMAIL } from './config';
 import { MAX_MUTES, topicItem } from './presets';
 import { quotaExhausted, readPublic } from './storage';
-import type { KeyStatus, LocalStore, MuteItem, PassDevice, PassRequest, PassResponse, PassState, QuotaState, Settings } from './types';
+import type { KeyStatus, LocalStore, MuteItem, PassDevice, PassRequest, PassResponse, PassState, QuotaState, Settings, Site } from './types';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -19,6 +19,7 @@ const closePopup = () => {
 };
 
 const master = $<HTMLButtonElement>('enabled');
+const siteChips = [...document.querySelectorAll<HTMLButtonElement>('.site-chip')];
 const items = $<HTMLUListElement>('items');
 const template = $<HTMLTemplateElement>('row-template');
 const addForm = $<HTMLFormElement>('add-form');
@@ -45,11 +46,16 @@ const passStatus = $<HTMLElement>('pass-status');
 const passActions = $<HTMLElement>('pass-actions');
 const removeSelf = $<HTMLButtonElement>('remove-self');
 const passChip = $<HTMLButtonElement>('pass-chip');
-const planUsage = $<HTMLElement>('plan-usage');
+const planUsage = $<HTMLButtonElement>('plan-usage');
 const planUpgrade = $<HTMLButtonElement>('plan-upgrade');
 const planMeter = $<HTMLElement>('plan-meter');
-const planActions = $<HTMLElement>('plan-actions');
+const planUsageLine = $<HTMLElement>('plan-usage-line');
+const planPosts = $<HTMLElement>('plan-posts');
+const planReset = $<HTMLElement>('plan-reset');
+const planNote = $<HTMLElement>('plan-note');
+const planOffer = $<HTMLElement>('plan-offer');
 const planHave = $<HTMLButtonElement>('plan-have');
+const quotaOffer = $<HTMLElement>('quota-offer');
 
 let mutes: MuteItem[] = [];
 
@@ -172,6 +178,10 @@ function renderList(): void {
   addInput.placeholder = full ? 'List is full' : 'Add a topic';
 }
 
+function renderSites(sites: Settings['sites']): void {
+  for (const chip of siteChips) chip.setAttribute('aria-pressed', String(sites[chip.dataset.site as Site]));
+}
+
 function renderMaster(enabled: boolean): void {
   master.setAttribute('aria-checked', String(enabled));
   document.body.dataset.enabled = String(enabled);
@@ -197,18 +207,17 @@ function renderQuota(): void {
   quotaCard.hidden = !show;
   if (!show) return;
   const fairUse = !!quota!.fairUse;
-  quotaTitle.textContent = fairUse ? "You've reached today's fair-use limit" : "You've reached today's free limit";
+  quotaTitle.textContent = fairUse ? "You've reached today's fair-use limit" : 'Out of free posts for today';
   if (fairUse) {
     quotaBody.textContent = `Your GTA 6 Pass covers about 9,000 posts a day in each browser. New posts stay blurred until it resets ${resetsIn(quota!.resetAt)}.`;
   } else {
     quotaBody.replaceChildren(
-      'New posts stay blurred so nothing slips through. Get the GTA 6 Pass for two weeks with no daily limit, or turn Veil off until it resets ',
-      Object.assign(document.createElement('span'), { id: 'quota-reset', textContent: resetsIn(quota!.resetAt) }),
+      'New posts stay blurred until ',
+      Object.assign(document.createElement('span'), { id: 'quota-reset', textContent: timeFmt.format(quota!.resetAt) }),
       '.',
     );
   }
-  upgradeBtn.hidden = fairUse;
-  havePass.hidden = fairUse;
+  quotaOffer.hidden = fairUse;
   quotaPending.hidden = fairUse || !checkoutAt || Date.now() - checkoutAt > 30 * 60_000;
 }
 
@@ -235,6 +244,7 @@ let mode: PanelMode = 'closed';
 let pendingKey = '';
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
 
 function send(req: PassRequest): Promise<PassResponse> {
   return chrome.runtime.sendMessage<PassRequest, PassResponse | undefined>(req).then(
@@ -292,21 +302,37 @@ function renderDevices(devices: PassDevice[], removable: boolean): void {
   devicesList.hidden = devices.length === 0;
 }
 
-/** Percent of today's free allowance used, or null before the server has reported one today. */
-function usedPercent(): number | null {
-  if (!quota || quota.limit <= 0 || Date.now() >= quota.resetAt) return quota && quota.limit > 0 ? 0 : null;
-  return Math.min(100, Math.floor((quota.used / quota.limit) * 100));
+/**
+ * The server meters the free plan in tokens; the popup shows posts. A text post costs about this
+ * many tokens (INSTALL_DAILY_TOKENS 1,100,000 ≈ 1,000 posts), so the count is an estimate:
+ * posts with images use more.
+ */
+const TOKENS_PER_POST = 1100;
+const numberFmt = new Intl.NumberFormat();
+
+/** Today's free allowance in posts, or null before the server has reported one today. */
+function postsToday(): { used: number; limit: number } | null {
+  if (!quota || quota.limit <= 0) return null;
+  const limit = Math.max(1, Math.round(quota.limit / TOKENS_PER_POST));
+  if (Date.now() >= quota.resetAt) return { used: 0, limit };
+  return { used: Math.min(limit, Math.round((quota.used / quota.limit) * limit)), limit };
 }
 
 function renderFreePanel(): void {
-  const pct = usedPercent();
+  const posts = postsToday();
   passTitle.textContent = 'Free plan';
-  passBody.textContent =
-    pct === null
-      ? 'A daily limit applies. The GTA 6 Pass removes it for two weeks.'
-      : `${pct}% of today's limit used. Resets ${resetsIn(quota!.resetAt)}.`;
-  planMeter.hidden = pct === null;
-  (planMeter.firstElementChild as HTMLElement).style.width = `${pct ?? 0}%`;
+  passBody.hidden = posts !== null;
+  passBody.textContent = 'A daily limit applies.';
+  planUsageLine.hidden = posts === null;
+  planMeter.hidden = posts === null;
+  if (posts) {
+    planPosts.replaceChildren(
+      Object.assign(document.createElement('b'), { textContent: numberFmt.format(posts.used) }),
+      ` of ${numberFmt.format(posts.limit)} posts today`,
+    );
+    planReset.textContent = Date.now() < quota!.resetAt ? `resets ${timeFmt.format(quota!.resetAt)}` : '';
+    (planMeter.firstElementChild as HTMLElement).style.width = `${(posts.used / posts.limit) * 100}%`;
+  }
 }
 
 function openPanel(next: PanelMode, devices: PassDevice[] = []): void {
@@ -314,9 +340,13 @@ function openPanel(next: PanelMode, devices: PassDevice[] = []): void {
   passPanel.hidden = next === 'closed';
   keyForm.hidden = next !== 'key';
   passActions.hidden = next !== 'manage';
-  planActions.hidden = next !== 'free';
-  planHave.hidden = next !== 'free';
-  if (next !== 'free') planMeter.hidden = true;
+  planOffer.hidden = next !== 'free';
+  planNote.hidden = next !== 'free';
+  if (next !== 'free') {
+    planMeter.hidden = true;
+    planUsageLine.hidden = true;
+    passBody.hidden = false;
+  }
   if (next !== 'full') setStatus('');
   if (next === 'free') {
     renderFreePanel();
@@ -339,17 +369,18 @@ function openPanel(next: PanelMode, devices: PassDevice[] = []): void {
   renderPass();
 }
 
-/** The footer always says which plan this is: "12% used [Upgrade]" or "GTA 6 Pass · until 24 Nov". */
+/** The footer always says which plan this is: "180/1,000 posts [Upgrade]" or "GTA 6 Pass · until 24 Nov". */
 function renderPlanChip(): void {
   passChip.hidden = !keyless || !pass;
   planUpgrade.hidden = !keyless || !!pass;
-  planUsage.hidden = !keyless || !!pass;
+  const posts = postsToday();
+  planUsage.hidden = !keyless || !!pass || posts === null;
   planUpgrade.setAttribute('aria-expanded', String(mode === 'free' || mode === 'key'));
   if (pass) {
     passChip.textContent = `GTA 6 Pass · until ${dateFmt.format(pass.expiresAt)}`;
-  } else {
-    const pct = usedPercent();
-    planUsage.textContent = pct === null ? '' : `${pct}% used today`;
+  } else if (posts) {
+    planUsage.replaceChildren(Object.assign(document.createElement('b'), { textContent: numberFmt.format(posts.used) }), `/${numberFmt.format(posts.limit)} posts`);
+    planUsage.title = 'How your free posts are counted';
   }
 }
 
@@ -420,7 +451,9 @@ $<HTMLButtonElement>('dismiss-ended').addEventListener('click', () => {
 
 havePass.addEventListener('click', () => openPanel('key'));
 passChip.addEventListener('click', () => openPanel(mode === 'manage' ? 'closed' : 'manage'));
-planUpgrade.addEventListener('click', () => openPanel(mode === 'free' || mode === 'key' ? 'closed' : 'free'));
+const togglePlan = () => openPanel(mode === 'free' || mode === 'key' ? 'closed' : 'free');
+planUpgrade.addEventListener('click', togglePlan);
+planUsage.addEventListener('click', togglePlan);
 $<HTMLButtonElement>('pass-close').addEventListener('click', () => {
   pendingKey = '';
   openPanel('closed');
@@ -453,6 +486,7 @@ function render({ settings, keyStatus, stats, quota: q, pass: p, passEnded: ende
   keyless = keyStatus === 'unset';
   renderList();
   renderMaster(settings.enabled);
+  renderSites(settings.sites);
   count.textContent = new Intl.NumberFormat().format(stats.hidden);
   // Only an own key that was rejected needs attention; no key at all is the normal free mode.
   const rejected = keyStatus === 'rejected';
@@ -475,6 +509,19 @@ master.addEventListener('click', () => {
   renderMaster(enabled); // optimistic
   void save((s) => ({ ...s, enabled }));
 });
+
+// ---------------------------------------------------------------------------
+// Sites
+// ---------------------------------------------------------------------------
+
+for (const chip of siteChips) {
+  chip.addEventListener('click', () => {
+    const site = chip.dataset.site as Site;
+    const on = chip.getAttribute('aria-pressed') !== 'true';
+    chip.setAttribute('aria-pressed', String(on)); // optimistic
+    void save((s) => ({ ...s, sites: { ...s.sites, [site]: on } }));
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Add

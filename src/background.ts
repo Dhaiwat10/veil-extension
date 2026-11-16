@@ -406,7 +406,7 @@ async function classify(item: Item): Promise<ClassifyResponse> {
   await sessionReady;
   const revealed = reveals.has(item.id);
   const { settings, keyStatus } = await state;
-  if (!isActive(settings, keyStatus)) {
+  if (!isActive(settings, keyStatus, item.site)) {
     return { verdict: { kind: 'error', reason: 'inactive' }, revealed };
   }
   const apiKey = await readApiKey();

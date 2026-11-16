@@ -94,8 +94,78 @@
       }
 
       body[data-enabled="false"] .list,
+      body[data-enabled="false"] .sites,
       body[data-enabled="false"] footer {
         opacity: 0.45;
+      }
+
+      /* Sites: one chip per site; pressed = Veil runs there. */
+      .sites {
+        display: flex;
+        gap: 6px;
+        margin: 0 0 14px;
+        transition: opacity var(--base) var(--ease);
+      }
+
+      .site-chip {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 34px;
+        padding: 0 10px;
+        font: inherit;
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--panel);
+        box-shadow: var(--highlight), var(--shadow);
+        cursor: pointer;
+        transition: color var(--base) var(--ease), background var(--base) var(--ease);
+      }
+
+      .site-chip:hover {
+        background: var(--hover);
+      }
+
+      .site-chip:focus-visible {
+        outline: 0;
+        box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft);
+      }
+
+      .site-chip .site-icon {
+        width: 13px;
+        height: 13px;
+      }
+
+      .site-chip .tick {
+        display: grid;
+        place-items: center;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--accent);
+        color: #fff;
+        transition: background var(--base) var(--ease), box-shadow var(--base) var(--ease);
+      }
+
+      .site-chip .tick svg {
+        width: 9px;
+        height: 9px;
+      }
+
+      .site-chip[aria-pressed="false"] {
+        color: var(--text-3);
+      }
+
+      .site-chip[aria-pressed="false"] .tick {
+        background: transparent;
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+
+      .site-chip[aria-pressed="false"] .tick svg {
+        visibility: hidden;
       }
 
       .items {
@@ -409,6 +479,106 @@
         transition: width var(--base) var(--ease);
       }
 
+      /* Free plan: "180 of 1,000 posts today · resets 5:30 AM". */
+      .usage-line {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 4px 0 0;
+        color: var(--text-2);
+        font-size: 12px;
+      }
+
+      .usage-line b {
+        color: var(--text);
+        font-weight: 560;
+        font-variant-numeric: tabular-nums;
+      }
+
+      #plan-reset {
+        white-space: nowrap;
+      }
+
+      .usage-line + .meter {
+        margin-top: 7px;
+      }
+
+      .plan-note {
+        margin: 8px 0 0;
+        color: var(--text-3);
+        font-size: 11.5px;
+      }
+
+      .usage-line[hidden],
+      .plan-note[hidden],
+      .offer[hidden] {
+        display: none;
+      }
+
+      /* What the GTA 6 Pass gives, under a hairline: in the free plan panel and the daily limit card. */
+      .offer {
+        margin: 12px calc(-1 * var(--edge)) 0 calc(-1 * var(--inset));
+        padding: 11px var(--edge) 0 var(--inset);
+        border-top: 1px solid var(--border);
+      }
+
+      .offer-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+
+      .offer-title {
+        margin: 0;
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 590;
+      }
+
+      .offer-price {
+        color: var(--text);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .perks {
+        display: grid;
+        gap: 5px;
+        margin: 8px 0 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .perks li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--text);
+        font-size: 12.5px;
+      }
+
+      .perks svg {
+        flex: none;
+        width: 14px;
+        height: 14px;
+        color: var(--accent);
+      }
+
+      .btn-wide {
+        flex: 1;
+        justify-content: center;
+      }
+
+      .offer > .link {
+        display: block;
+        margin-top: 10px;
+      }
+
+      .offer > .link[hidden] {
+        display: none;
+      }
+
       .pass-status {
         margin: 8px 0 0;
         color: var(--text-2);
@@ -439,6 +609,7 @@
         padding: 0 calc(1px + var(--inset));
         color: var(--text-3);
         font-size: 12px;
+        white-space: nowrap;
         transition: opacity var(--base) var(--ease);
       }
 
@@ -471,7 +642,7 @@
         color: var(--text-2);
       }
 
-      /* Plan, right of the count: "39% used  [Upgrade]" or "GTA 6 Pass · until 24 Nov". */
+      /* Plan, right of the count: "180/1,000 posts  [Upgrade]" or "GTA 6 Pass · until 24 Nov". */
       .plan {
         display: flex;
         align-items: center;
@@ -507,6 +678,16 @@
         color: var(--on-accent);
       }
 
+      .plan-usage {
+        color: var(--text-3);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .plan-usage b {
+        color: var(--text-2);
+      }
+
       footer b {
         color: var(--text-2);
         font-weight: 560;
@@ -537,14 +718,24 @@
 
     <main>
       <section class="notice" id="quota" aria-labelledby="quota-title" hidden>
-        <h2 class="notice-title" id="quota-title">You've reached today's free limit</h2>
-        <p class="notice-body" id="quota-body">New posts stay blurred so nothing slips through. Get the GTA 6 Pass for two weeks with no daily limit, or turn Veil off until it resets <span id="quota-reset">later today</span>.</p>
+        <h2 class="notice-title" id="quota-title">Out of free posts for today</h2>
+        <p class="notice-body" id="quota-body">New posts stay blurred until <span id="quota-reset">the reset</span>.</p>
         <p class="notice-body" id="quota-pending" hidden>Bought it? Veil unlocks as soon as your payment goes through.</p>
-        <div class="notice-actions">
-          <button class="btn btn-primary" id="upgrade" type="button">Get the GTA 6 Pass · $5</button>
-          <button class="btn" id="turn-off" type="button">Turn off</button>
+        <div class="offer" id="quota-offer">
+          <div class="offer-head"><h3 class="offer-title">GTA 6 Pass</h3><span class="offer-price">$5</span></div>
+          <ul class="perks">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>No daily limit for 14 days</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>Up to 3 browsers</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>Pay once, no subscription</li>
+          </ul>
+          <div class="notice-actions">
+            <button class="btn btn-primary btn-wide" id="upgrade" type="button">Get the GTA 6 Pass</button>
+          </div>
+          <button class="link" id="have-pass" type="button">Already have one?</button>
         </div>
-        <button class="link" id="have-pass" type="button">Already have a GTA 6 Pass?</button>
+        <div class="notice-actions">
+          <button class="btn" id="turn-off" type="button">Turn off until then</button>
+        </div>
       </section>
 
       <section class="notice" id="pass-ended" aria-labelledby="pass-ended-title" hidden>
@@ -570,17 +761,43 @@
           <input id="key-input" type="text" maxlength="60" spellcheck="false" placeholder="XXXXXXXX-XXXXXXXX-XXXXXXXX-XXXXXXXX" aria-label="License key" />
           <button class="btn btn-primary" id="key-submit" type="submit">Activate</button>
         </form>
+        <p class="usage-line" id="plan-usage-line" hidden><span id="plan-posts"></span><span id="plan-reset"></span></p>
         <div class="meter" id="plan-meter" hidden><span></span></div>
-        <div class="notice-actions" id="plan-actions" hidden>
-          <button class="btn btn-primary" id="plan-buy" type="button">Get the GTA 6 Pass · $5</button>
+        <p class="plan-note" id="plan-note" hidden>Each new post Veil checks counts once.</p>
+        <div class="offer" id="plan-offer" hidden>
+          <div class="offer-head"><h3 class="offer-title">GTA 6 Pass</h3><span class="offer-price">$5</span></div>
+          <ul class="perks">
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>No daily limit for 14 days</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>Up to 3 browsers</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>Pay once, no subscription</li>
+          </ul>
+          <div class="notice-actions">
+            <button class="btn btn-primary btn-wide" id="plan-buy" type="button">Get the GTA 6 Pass</button>
+          </div>
+          <button class="link" id="plan-have" type="button">Already have one?</button>
         </div>
-        <button class="link" id="plan-have" type="button" hidden>Already have a GTA 6 Pass?</button>
         <ul class="devices" id="devices" hidden></ul>
         <p class="pass-status" id="pass-status" role="status" aria-live="polite"></p>
         <div class="notice-actions" id="pass-actions" hidden>
           <button class="btn" id="remove-self" type="button">Remove this browser</button>
         </div>
       </section>
+
+      <div class="section-head">
+        <h2 class="label" id="sites-label">Sites</h2>
+      </div>
+      <div class="sites" role="group" aria-labelledby="sites-label">
+        <button class="site-chip" type="button" data-site="x" aria-pressed="true" title="Hide spoilers on X">
+          <span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
+          <svg class="site-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.8 3h3l-6.6 7.6L22 21h-6.1l-4.8-6.3L5.6 21h-3l7.1-8.1L2.2 3h6.2l4.4 5.8L17.8 3Zm-1 16.2h1.7L7.3 4.7H5.5l11.3 14.5Z" /></svg>
+          X
+        </button>
+        <button class="site-chip" type="button" data-site="youtube" aria-pressed="true" title="Hide spoilers on YouTube">
+          <span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></span>
+          <svg class="site-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.3 5 12 5 12 5s-6.3 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8c1.5.4 7.8.4 7.8.4s6.3 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8ZM10 15V9l5.2 3L10 15Z" /></svg>
+          YouTube
+        </button>
+      </div>
 
       <div class="section-head">
         <h2 class="label" id="muted-label">Muted content</h2>
@@ -597,7 +814,7 @@
         </form>
       </div>
 
-      <footer><b id="count">0</b><span id="count-label">hidden today</span><span class="plan" id="plan"><span id="plan-usage"></span><button class="link" id="pass-chip" type="button" aria-haspopup="true" hidden></button><button class="upgrade" id="plan-upgrade" type="button" aria-haspopup="true" hidden>Upgrade</button></span></footer>
+      <footer><b id="count">0</b><span id="count-label">hidden today</span><span class="plan" id="plan"><button class="link plan-usage" id="plan-usage" type="button" aria-haspopup="true" hidden></button><button class="link" id="pass-chip" type="button" aria-haspopup="true" hidden></button><button class="upgrade" id="plan-upgrade" type="button" aria-haspopup="true" hidden>Upgrade</button></span></footer>
       <div class="help-row">
         <button class="help" id="support" type="button" title="Email for help">Help
         </button>

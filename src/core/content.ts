@@ -25,6 +25,13 @@ const ATTR = {
 } as const;
 const BUTTON_CLASS = 'nsa-eye';
 const ERROR_RETRY_MS = 20_000;
+/**
+ * A post near the screen that has waited this long for its verdict (slow network, image posts,
+ * a queue after rate limiting) switches to the error look, which has the eye, so nothing stays
+ * blurred without a way to reveal it. The late answer still lands when it comes.
+ */
+const PENDING_EYE_MS = 10_000;
+const WATCHDOG_MS = 2_000;
 
 const POINTER_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'auxclick', 'dblclick'] as const;
 
@@ -38,6 +45,7 @@ export function start(adapter: SiteAdapter): void {
   const failures = new Map<string, number>(); // id -> time of last failure
   const reveals = new Set<string>();
   const inflight = new Set<string>();
+  const inflightSince = new Map<string, number>();
   const kinds = new Map<string, ItemKind>();
 
   let active = true; // hide-first until settings say otherwise
@@ -73,7 +81,7 @@ export function start(adapter: SiteAdapter): void {
           return undefined;
         }
         // The worker can be mid-restart; one short retry covers it.
-        if (attempt === 0 && /receiving end does not exist|message port closed/i.test(text)) {
+        if (attempt === 0 && /receiving end does not exist|message (port|channel) closed/i.test(text)) {
           await sleep(250);
           continue;
         }
@@ -195,8 +203,10 @@ export function start(adapter: SiteAdapter): void {
     kinds.set(item.id, item.kind);
     if (inflight.has(item.id) || verdicts.has(item.id)) return;
     inflight.add(item.id);
+    inflightSince.set(item.id, Date.now());
     const res = await send({ type: 'classify', item });
     inflight.delete(item.id);
+    inflightSince.delete(item.id);
     if (dead) return;
 
     if (res?.revealed) reveals.add(item.id);
@@ -227,6 +237,43 @@ export function start(adapter: SiteAdapter): void {
     // Roughly one viewport above and below, so verdicts are usually ready before the post is on screen.
     { rootMargin: '100% 0px 100% 0px' },
   );
+
+  /** Within the observer's margin: one viewport above or below the screen. */
+  function nearViewport(host: Element): boolean {
+    const r = host.getBoundingClientRect();
+    return r.height > 0 && r.bottom > -innerHeight && r.top < 2 * innerHeight;
+  }
+
+  /**
+   * Safety net behind the IntersectionObserver, every couple of seconds while active:
+   * - a post still waiting after PENDING_EYE_MS gets the eye (see PENDING_EYE_MS);
+   * - a failed post still near the screen is retried after ERROR_RETRY_MS, without scrolling away;
+   * - a post the observer never reported, or the mutation handler never reached, is picked up.
+   */
+  function watchdog(): void {
+    if (dead || !active || document.hidden) return;
+    const now = Date.now();
+    for (const host of allHosts()) {
+      if (!nearViewport(host)) continue;
+      try {
+        apply(host); // idempotent; marks a host that slipped past the mutation handler
+        const id = host.getAttribute(ATTR.id);
+        if (!id || verdicts.has(id)) continue;
+        if (inflight.has(id)) {
+          if (!failures.has(id) && now - (inflightSince.get(id) ?? now) >= PENDING_EYE_MS) {
+            failures.set(id, now);
+            applyId(id);
+          }
+          continue;
+        }
+        const failedAt = failures.get(id);
+        if (failedAt === undefined || now - failedAt >= ERROR_RETRY_MS) void classify(host);
+      } catch (err) {
+        console.debug('[nsa] watchdog skipped a post:', err);
+      }
+    }
+  }
+  const watchdogTimer = setInterval(watchdog, WATCHDOG_MS);
 
   // -------------------------------------------------------------------------
   // Daily limit note: on every page load while the limit keeps posts blurred, until closed
@@ -504,7 +551,14 @@ export function start(adapter: SiteAdapter): void {
     }
     // Applied synchronously: MutationObserver callbacks run before paint, so a recycled
     // node never shows a stale "clear" for one frame.
-    for (const host of dirty) if (host.isConnected && isTopHost(host)) apply(host);
+    for (const host of dirty) {
+      if (!host.isConnected || !isTopHost(host)) continue;
+      try {
+        apply(host);
+      } catch (err) {
+        console.debug('[nsa] could not apply a post:', err); // the watchdog retries it
+      }
+    }
   });
 
   mutations.observe(root, { childList: true, subtree: true, ...adapter.observe });
@@ -562,7 +616,7 @@ export function start(adapter: SiteAdapter): void {
         verdicts.clear();
         failures.clear();
       }
-      setActive(isActive(settings, keyStatus));
+      setActive(isActive(settings, keyStatus, adapter.site));
       if (rulesChanged) applyAll();
     } catch {
       shutdown();
@@ -593,6 +647,7 @@ export function start(adapter: SiteAdapter): void {
     intersection.disconnect();
     resize.disconnect();
     if (frame) cancelAnimationFrame(frame);
+    clearInterval(watchdogTimer);
     for (const type of POINTER_EVENTS) window.removeEventListener(type, onPointer, { capture: true });
     for (const type of hoverEvents) window.removeEventListener(type, onHover, { capture: true });
     for (const type of navigationEvents) window.removeEventListener(type, onNavigate);
