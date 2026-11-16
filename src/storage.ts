@@ -1,9 +1,9 @@
 // Typed access to chrome.storage.local. Defaults live here so every context agrees on them.
 
 import { DEFAULT_MUTES, topicItem } from './presets';
-import type { DailyStats, KeyStatus, LocalStore, MuteItem, PassState, QuotaState, Settings } from './types';
+import type { DailyStats, KeyStatus, LocalStore, MuteItem, PassState, QuotaState, Settings, Site } from './types';
 
-export const DEFAULT_SETTINGS: Settings = { enabled: true, sensitivity: 'balanced', scanImages: true, mutes: [...DEFAULT_MUTES] };
+export const DEFAULT_SETTINGS: Settings = { enabled: true, sensitivity: 'balanced', scanImages: true, mutes: [...DEFAULT_MUTES], sites: { x: true, youtube: true } };
 
 export function today(): string {
   const d = new Date();
@@ -30,6 +30,10 @@ function withDefault(key: PublicKey, value: unknown): unknown {
         sensitivity: v.sensitivity ?? DEFAULT_SETTINGS.sensitivity,
         scanImages: v.scanImages ?? DEFAULT_SETTINGS.scanImages,
         mutes,
+        sites: {
+          x: v.sites?.x !== false,
+          youtube: v.sites?.youtube !== false,
+        },
       } satisfies Settings;
     }
     case 'keyStatus':
@@ -108,8 +112,9 @@ export function anyEnabled(settings: Settings): boolean {
 
 /**
  * True when the extension should do anything at all in the feed. No key is needed (our server
- * classifies then); only an own key that TypeSafe rejected switches it off.
+ * classifies then); only an own key that TypeSafe rejected switches it off. With `site`, that
+ * site's switch must be on too.
  */
-export function isActive(settings: Settings, keyStatus: KeyStatus): boolean {
-  return anyEnabled(settings) && keyStatus !== 'rejected';
+export function isActive(settings: Settings, keyStatus: KeyStatus, site?: Site): boolean {
+  return anyEnabled(settings) && keyStatus !== 'rejected' && (site === undefined || settings.sites[site]);
 }

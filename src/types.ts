@@ -237,6 +237,8 @@ export interface Settings {
   scanImages: boolean;
   /** Everything the user mutes. The extension is active when at least one item is enabled. */
   mutes: MuteItem[];
+  /** Per-site switches from the popup's Sites chips. Off = that site is left alone, like the master switch. */
+  sites: Record<Site, boolean>;
 }
 
 export type KeyStatus = 'unset' | 'checking' | 'verified' | 'rejected' | 'unreachable';

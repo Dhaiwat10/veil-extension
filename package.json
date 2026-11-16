@@ -11,12 +11,16 @@
     "eval": "tsx eval/run.ts",
     "icons": "node scripts/icons.mjs",
     "eval:topic": "tsx eval/topic.ts",
-    "pack": "npm run build && node scripts/pack.mjs"
+    "pack": "npm run build && node scripts/pack.mjs",
+    "e2e": "npm run build && playwright test",
+    "e2e:login": "npm run build && tsx e2e/login.ts",
+    "e2e:report": "playwright show-report e2e/results/report"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@types/chrome": "^0.3.7",
     "@types/node": "^26.6.6",
     "esbuild": "^0.28.2",

@@ -7,3 +7,5 @@ dist/
 store/*.zip
 store/raw/
 server/site/*.zip
+e2e/.profile/
+e2e/results/
